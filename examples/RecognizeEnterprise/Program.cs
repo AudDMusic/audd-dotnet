@@ -4,7 +4,7 @@ var token = Environment.GetEnvironmentVariable("AUDD_API_TOKEN") ?? "test";
 var url = args.Length > 0 ? args[0] : "https://audd.tech/example.mp3";
 
 await using var audd = new AudD.AudD(token);
-// limit=1 keeps this example cheap: it caps the enterprise endpoint to a single match.
+// Recognize at most one 12-second chunk while you try it out.
 var matches = await audd.RecognizeEnterpriseAsync(url, limit: 1);
 if (matches.Count == 0)
 {
@@ -13,6 +13,7 @@ if (matches.Count == 0)
 }
 foreach (var m in matches)
 {
-    Console.WriteLine($"@{m.Timecode} score={m.Score} {m.Artist} - {m.Title} ISRC={m.Isrc} UPC={m.Upc}");
+    // StartSeconds: where the song starts in your file, in seconds
+    Console.WriteLine($"{m.StartSeconds} s  {m.Artist} - {m.Title}");
 }
 return 0;

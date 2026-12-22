@@ -24,7 +24,7 @@ switch (ev)
         Console.WriteLine($"Recognized stream {m.Value.RadioId}: {m.Value.Song.Artist} - {m.Value.Song.Title}");
         foreach (var alt in m.Value.Alternatives)
         {
-            // Alternatives may carry a different artist/title — variant catalog releases.
+            // Other candidates for the same play, sometimes with a different artist or title.
             Console.WriteLine($"  alt: {alt.Artist} - {alt.Title}");
         }
         break;
