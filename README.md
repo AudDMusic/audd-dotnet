@@ -167,7 +167,7 @@ A switch on the exception subtype reads cleanly:
 ```csharp
 try
 {
-    var result = await audd.RecognizeAsync("https://example.com/clip.mp3");
+    var result = await audd.RecognizeAsync("https://audd.tech/example.mp3");
 }
 catch (AudDException exc)
 {
