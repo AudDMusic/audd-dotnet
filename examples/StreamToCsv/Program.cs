@@ -183,24 +183,21 @@ return 0;
 static async Task WriteMatchAsync(StreamCallbackMatch match, StreamWriter csv)
 {
     var receivedAt = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
-    // Write the top match plus any alternatives (which may have a different artist/title).
-    var entries = new List<StreamCallbackSong> { match.Song };
-    entries.AddRange(match.Alternatives);
-    foreach (var entry in entries)
-    {
-        var line = string.Join(",",
-            CsvField(receivedAt),
-            CsvField(match.RadioId?.ToString(CultureInfo.InvariantCulture) ?? ""),
-            CsvField(match.Timestamp ?? ""),
-            CsvField(entry.Score?.ToString(CultureInfo.InvariantCulture) ?? ""),
-            CsvField(entry.Artist),
-            CsvField(entry.Title),
-            CsvField(entry.Album ?? ""),
-            CsvField(entry.SongLink ?? ""));
-        await csv.WriteLineAsync(line).ConfigureAwait(false);
-        await csv.FlushAsync().ConfigureAwait(false);
-        Console.WriteLine($"[{receivedAt}] radio_id={match.RadioId}: {entry.Artist} - {entry.Title}");
-    }
+    // A match is one play of a song: one row, with the top match. Other candidates
+    // for the same play are in match.Alternatives.
+    var song = match.Song;
+    var line = string.Join(",",
+        CsvField(receivedAt),
+        CsvField(match.RadioId?.ToString(CultureInfo.InvariantCulture) ?? ""),
+        CsvField(match.Timestamp ?? ""),
+        CsvField(song.Score?.ToString(CultureInfo.InvariantCulture) ?? ""),
+        CsvField(song.Artist ?? ""),
+        CsvField(song.Title ?? ""),
+        CsvField(song.Album ?? ""),
+        CsvField(song.SongLink ?? ""));
+    await csv.WriteLineAsync(line).ConfigureAwait(false);
+    await csv.FlushAsync().ConfigureAwait(false);
+    Console.WriteLine($"[{receivedAt}] radio_id={match.RadioId}: {song.Artist} - {song.Title}");
 }
 
 static string CsvField(string s)

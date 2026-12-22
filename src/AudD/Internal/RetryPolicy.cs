@@ -1,3 +1,8 @@
+#if !NET8_0_OR_GREATER
+using System.Net.Sockets;
+using System.Security.Authentication;
+#endif
+
 namespace AudD.Internal;
 
 /// <summary>
@@ -41,23 +46,29 @@ internal static class RetryClassifier
     public static bool ShouldRetryException(Exception exc, RetryClass cls) => cls switch
     {
         RetryClass.Read => IsTransportException(exc),
-        RetryClass.Recognition => IsPreUploadConnectionException(exc),
-        RetryClass.Mutating => IsPreUploadConnectionException(exc),
+        RetryClass.Recognition => FailedToConnect(exc),
+        RetryClass.Mutating => FailedToConnect(exc),
         _ => false,
     };
 
     /// <summary>
-    /// Connection errors raised before the request body finished uploading.
-    /// HttpRequestException covers DNS / TCP / TLS handshake failures pre-upload.
-    /// We treat all HttpRequestExceptions as "pre-upload" — recognition retries are
-    /// pre-call (per the design); read-timeout-after-upload manifests as a different
-    /// path we deliberately do not classify as retryable here.
+    /// Whether no connection could be made (DNS, TCP, TLS), so nothing of the request was
+    /// sent. An HttpRequestException alone doesn't say so: a connection that breaks after
+    /// the upload, when the server may already have the request, gives one as well.
     /// </summary>
-    public static bool IsPreUploadConnectionException(Exception exc)
+    public static bool FailedToConnect(Exception exc)
     {
-        if (exc is HttpRequestException) return true;
-        if (exc is OperationCanceledException) return false; // user-initiated cancel
-        return false;
+        if (exc is not HttpRequestException http) return false;
+#if NET8_0_OR_GREATER
+        return http.HttpRequestError is HttpRequestError.NameResolutionError
+            or HttpRequestError.ConnectionError
+            or HttpRequestError.SecureConnectionError
+            or HttpRequestError.ProxyTunnelError;
+#else
+        // A failure on a connection that was made has an IOException here, with the
+        // SocketException inside it. (So has a TLS handshake that was cut off: not retried.)
+        return http.InnerException is SocketException or AuthenticationException;
+#endif
     }
 
     public static bool IsTransportException(Exception exc)

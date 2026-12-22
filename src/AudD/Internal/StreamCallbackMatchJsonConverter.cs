@@ -28,6 +28,7 @@ internal sealed class StreamCallbackMatchJsonConverter : JsonConverter<StreamCal
     /// </summary>
     private static readonly Dictionary<string, TolerantParser.Expect> SongKnownProps = new(StringComparer.Ordinal)
     {
+        ["audio_id"] = TolerantParser.Expect.Number,
         ["artist"] = TolerantParser.Expect.String,
         ["title"] = TolerantParser.Expect.String,
         ["score"] = TolerantParser.Expect.Number,
@@ -98,13 +99,10 @@ internal sealed class StreamCallbackMatchJsonConverter : JsonConverter<StreamCal
                             songs.Add(s);
                         }
                     }
-                    else if (reader.TokenType == JsonTokenType.Null)
-                    {
-                        // empty
-                    }
                     else
                     {
-                        throw new JsonException("Expected array for results");
+                        // null or another type: no songs
+                        using var _ = JsonDocument.ParseValue(ref reader);
                     }
                     break;
                 default:

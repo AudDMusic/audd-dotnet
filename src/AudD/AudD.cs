@@ -452,10 +452,11 @@ public sealed class AudD : IDisposable, IAsyncDisposable
                     var match = s with { RawResponse = songEl.Clone() };
                     if (chunkBase is double baseSeconds)
                     {
+                        var baseMs = Math.Round(baseSeconds * 1000);
                         match = match with
                         {
-                            StartSeconds = baseSeconds + (s.StartOffset ?? 0) / 1000.0,
-                            EndSeconds = baseSeconds + (s.EndOffset ?? 0) / 1000.0,
+                            StartSeconds = (baseMs + (s.StartOffset ?? 0)) / 1000,
+                            EndSeconds = (baseMs + (s.EndOffset ?? 0)) / 1000,
                         };
                     }
                     matches.Add(match);

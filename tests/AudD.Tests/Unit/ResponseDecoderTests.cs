@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using AudD;
 using AudD.Internal;
@@ -80,6 +81,47 @@ public class ResponseDecoderTests
         Assert.Single(capturing.Warnings);
         Assert.Contains("deprecated", capturing.Warnings[0]);
     }
+
+    [Theory]
+    [InlineData("""{"title":"T"}""")]
+    [InlineData("null")]
+    public void Warning51_OnSuccess_IsLogged(string result)
+    {
+        var capturing = new CapturingLogger();
+        ResponseDecoder.DecodeOrThrow(Env(WithWarning51(result)), capturing);
+        Assert.Equal("AudD deprecation (code 51): you used deprecated parameters", Assert.Single(capturing.Warnings));
+    }
+
+    [Fact]
+    public void Warning51_WithoutALogger_GoesToTrace()
+    {
+        var text = new StringWriter();
+        var listener = new TextWriterTraceListener(text);
+        Trace.Listeners.Add(listener);
+        try
+        {
+            ResponseDecoder.DecodeOrThrow(Env(WithWarning51("null")), NullLogger<global::AudD.AudD>.Instance);
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+        }
+        Assert.Contains("AudD deprecation (code 51): you used deprecated parameters", text.ToString());
+    }
+
+    [Theory]
+    [InlineData("""{"status":"success","result":null,"warning":{"error_code":52,"error_message":"x"}}""")]
+    [InlineData("""{"status":"success","result":null,"warning":"text"}""")]
+    [InlineData("""{"status":"success","result":null}""")]
+    public void OtherAnswers_LogNothing(string json)
+    {
+        var capturing = new CapturingLogger();
+        ResponseDecoder.DecodeOrThrow(Env(json), capturing);
+        Assert.Empty(capturing.Warnings);
+    }
+
+    private static string WithWarning51(string result) =>
+        """{"status":"success","result":""" + result + ""","warning":{"error_code":51,"error_message":"you used deprecated parameters"}}""";
 
     [Fact]
     public void Code51_NoResult_RaisesInvalidRequest()

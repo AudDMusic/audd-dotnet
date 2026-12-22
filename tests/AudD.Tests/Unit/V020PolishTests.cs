@@ -155,17 +155,20 @@ public class V020PolishTests_StreamingUrls
     }
 
     [Fact]
-    public void StreamingUrl_Napster_DirectFromHrefExtras()
+    public void StreamingUrl_Napster_ReturnsNull_BecauseItHasShutDown()
     {
         var json = """
         {
           "timecode":"00:00",
-          "song_link":"https://www.youtube.com/watch?v=abc",
+          "song_link":"https://lis.tn/abc",
           "napster":{"id":"nid","href":"https://app.napster.com/track/nid"}
         }
         """;
         var r = Parse(json);
-        Assert.Equal("https://app.napster.com/track/nid", r.StreamingUrl(StreamingProvider.Napster));
+#pragma warning disable CS0618 // Napster is marked obsolete
+        Assert.Null(r.StreamingUrl(StreamingProvider.Napster));
+        Assert.DoesNotContain(StreamingProvider.Napster, r.StreamingUrls().Keys);
+#pragma warning restore CS0618
     }
 
     [Fact]
@@ -174,9 +177,8 @@ public class V020PolishTests_StreamingUrls
         var json = """{"timecode":"00:00","song_link":"https://lis.tn/abc"}""";
         var r = Parse(json);
         Assert.Equal("https://lis.tn/abc?spotify", r.StreamingUrl(StreamingProvider.Spotify));
-        Assert.Equal("https://lis.tn/abc?apple_music", r.StreamingUrl(StreamingProvider.AppleMusic));
+        Assert.Equal("https://lis.tn/abc?apple", r.StreamingUrl(StreamingProvider.AppleMusic));
         Assert.Equal("https://lis.tn/abc?deezer", r.StreamingUrl(StreamingProvider.Deezer));
-        Assert.Equal("https://lis.tn/abc?napster", r.StreamingUrl(StreamingProvider.Napster));
         Assert.Equal("https://lis.tn/abc?youtube", r.StreamingUrl(StreamingProvider.YouTube));
     }
 
@@ -213,7 +215,7 @@ public class V020PolishTests_StreamingUrls
         Assert.Equal("https://music.apple.com/song/1", urls[StreamingProvider.AppleMusic]);
         Assert.Equal("https://lis.tn/xyz?spotify", urls[StreamingProvider.Spotify]);
         Assert.Equal("https://lis.tn/xyz?youtube", urls[StreamingProvider.YouTube]);
-        Assert.Equal(5, urls.Count);
+        Assert.Equal(4, urls.Count);
     }
 
     [Fact]
@@ -264,8 +266,9 @@ public class V020PolishTests_StreamingUrls
         var json = """{"score":100,"timecode":"00:00","song_link":"https://lis.tn/E1"}""";
         var m = JsonSerializer.Deserialize<EnterpriseMatch>(json)!;
         Assert.Equal("https://lis.tn/E1?spotify", m.StreamingUrl(StreamingProvider.Spotify));
+        Assert.Equal("https://lis.tn/E1?apple", m.StreamingUrl(StreamingProvider.AppleMusic));
         Assert.Equal("https://lis.tn/E1?thumb", m.ThumbnailUrl);
-        Assert.Equal(5, m.StreamingUrls().Count);
+        Assert.Equal(4, m.StreamingUrls().Count);
     }
 
     [Fact]

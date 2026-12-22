@@ -19,7 +19,8 @@ public enum StreamingProvider
     /// <summary>Deezer — direct via <c>deezer.link</c>, else lis.tn redirect.</summary>
     Deezer,
 
-    /// <summary>Napster — direct via <c>napster.href</c> (extras), else lis.tn redirect.</summary>
+    /// <summary>Napster — it has shut down, so there is no URL for it.</summary>
+    [Obsolete("Napster has shut down: StreamingUrl returns null for it, and StreamingUrls leaves it out.")]
     Napster,
 
     /// <summary>YouTube — only the lis.tn redirect path; no metadata block.</summary>
@@ -28,23 +29,27 @@ public enum StreamingProvider
 
 internal static class StreamingProviders
 {
-    /// <summary>All providers in canonical order.</summary>
+    /// <summary>All providers with URLs, in canonical order.</summary>
     public static readonly StreamingProvider[] All =
     {
         StreamingProvider.Spotify,
         StreamingProvider.AppleMusic,
         StreamingProvider.Deezer,
-        StreamingProvider.Napster,
         StreamingProvider.YouTube,
     };
 
-    /// <summary>The lis.tn query token (e.g. <c>"apple_music"</c>) for a provider.</summary>
-    public static string ToQueryToken(StreamingProvider p) => p switch
+    /// <summary>
+    /// What to add to a lis.tn link to be redirected to a provider (e.g. <c>"apple"</c>);
+    /// null when there is no redirect.
+    /// </summary>
+    public static string? ToQueryToken(StreamingProvider p) => p switch
     {
         StreamingProvider.Spotify => "spotify",
-        StreamingProvider.AppleMusic => "apple_music",
+        StreamingProvider.AppleMusic => "apple",
         StreamingProvider.Deezer => "deezer",
-        StreamingProvider.Napster => "napster",
+#pragma warning disable CS0618 // Napster is marked obsolete
+        StreamingProvider.Napster => null,
+#pragma warning restore CS0618
         StreamingProvider.YouTube => "youtube",
         _ => throw new ArgumentOutOfRangeException(nameof(p), p, "Unknown StreamingProvider"),
     };
@@ -53,9 +58,9 @@ internal static class StreamingProviders
     /// Returns <c>"{songLink}?{provider}"</c> when <paramref name="songLink"/> is a
     /// lis.tn URL; otherwise null.
     /// </summary>
-    public static string? LisTnRedirect(string? songLink, string providerToken)
+    public static string? LisTnRedirect(string? songLink, string? providerToken)
     {
-        if (string.IsNullOrEmpty(songLink)) return null;
+        if (string.IsNullOrEmpty(songLink) || providerToken is null) return null;
         if (!Uri.TryCreate(songLink, UriKind.Absolute, out var uri)) return null;
         if (!string.Equals(uri.Host, "lis.tn", StringComparison.OrdinalIgnoreCase)) return null;
         var sep = string.IsNullOrEmpty(uri.Query) ? "?" : "&";
@@ -180,6 +185,7 @@ public sealed record RecognitionResult
     [JsonPropertyName("apple_music")] public AppleMusicMetadata? AppleMusic { get; init; }
     [JsonPropertyName("spotify")] public SpotifyMetadata? Spotify { get; init; }
     [JsonPropertyName("deezer")] public DeezerMetadata? Deezer { get; init; }
+    [Obsolete("Napster has shut down, and the API no longer returns its data.")]
     [JsonPropertyName("napster")] public NapsterMetadata? Napster { get; init; }
     [JsonPropertyName("musicbrainz")] public IReadOnlyList<MusicBrainzEntry>? MusicBrainz { get; init; }
 
@@ -213,12 +219,11 @@ public sealed record RecognitionResult
     ///   Direct URL from the metadata block when present:
     ///   <see cref="AppleMusicMetadata.Url"/>,
     ///   <c>spotify.external_urls["spotify"]</c> (read from <see cref="SpotifyMetadata.Extras"/>),
-    ///   <see cref="DeezerMetadata.Link"/>,
-    ///   or <c>napster.href</c> (read from <see cref="NapsterMetadata.Extras"/>).
+    ///   or <see cref="DeezerMetadata.Link"/>.
     ///   Direct URLs avoid a redirect hop.
     /// </description></item>
     /// <item><description>
-    ///   lis.tn redirect <c>{song_link}?{provider}</c> when <see cref="SongLink"/> is a lis.tn URL.
+    ///   lis.tn redirect, such as <c>{song_link}?spotify</c>, when <see cref="SongLink"/> is a lis.tn URL.
     /// </description></item>
     /// <item><description>
     ///   <c>null</c> when neither path resolves.
@@ -251,13 +256,6 @@ public sealed record RecognitionResult
                 break;
             case StreamingProvider.Deezer:
                 if (!string.IsNullOrEmpty(Deezer?.Link)) return Deezer!.Link;
-                break;
-            case StreamingProvider.Napster:
-                if (Napster is not null)
-                {
-                    var href = StreamingProviders.ExtrasString(Napster.Extras, "href");
-                    if (href is not null) return href;
-                }
                 break;
             case StreamingProvider.YouTube:
                 // No direct metadata block. lis.tn redirect only.
@@ -444,6 +442,8 @@ public sealed record Stream
 /// </summary>
 public sealed record StreamCallbackSong
 {
+    /// <summary>Set when the song is from your own catalog: the ID you passed to <c>CustomCatalog.AddAsync</c>.</summary>
+    [JsonPropertyName("audio_id")] public long? AudioId { get; init; }
     [JsonPropertyName("artist")] public string Artist { get; init; } = "";
     [JsonPropertyName("title")] public string Title { get; init; } = "";
 
@@ -458,6 +458,7 @@ public sealed record StreamCallbackSong
     [JsonPropertyName("apple_music")] public AppleMusicMetadata? AppleMusic { get; init; }
     [JsonPropertyName("spotify")] public SpotifyMetadata? Spotify { get; init; }
     [JsonPropertyName("deezer")] public DeezerMetadata? Deezer { get; init; }
+    [Obsolete("Napster has shut down, and the API no longer returns its data.")]
     [JsonPropertyName("napster")] public NapsterMetadata? Napster { get; init; }
     [JsonPropertyName("musicbrainz")] public IReadOnlyList<MusicBrainzEntry>? MusicBrainz { get; init; }
 

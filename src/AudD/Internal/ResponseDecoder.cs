@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AudD.Internal;
 
@@ -12,7 +14,7 @@ namespace AudD.Internal;
 ///   <item>2xx with non-JSON body → <see cref="AudDSerializationException"/></item>
 ///   <item>status=error with code-51 + result → log warning, strip error, fall through</item>
 ///   <item>status=error otherwise → typed <see cref="AudDApiException"/> via <see cref="AudDErrorMap"/></item>
-///   <item>status=success → return body as <see cref="JsonElement"/></item>
+///   <item>status=success → log a code-51 <c>warning</c>, return body as <see cref="JsonElement"/></item>
 /// </list>
 /// </summary>
 internal static class ResponseDecoder
@@ -43,12 +45,7 @@ internal static class ResponseDecoder
         // Code-51 deprecation pass-through: server sends status=error + a usable result.
         if (IsDeprecationPassThrough(body))
         {
-            var msg = body.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.Object
-                ? (err.TryGetProperty("error_message", out var em) && em.ValueKind == JsonValueKind.String
-                    ? em.GetString() ?? "Deprecated parameter used"
-                    : "Deprecated parameter used")
-                : "Deprecated parameter used";
-            logger.LogWarning("AudD deprecation (code 51): {Message}", msg);
+            LogDeprecation(logger, body.GetProperty("error"));
             return RewriteAsSuccess(body);
         }
 
@@ -63,6 +60,8 @@ internal static class ResponseDecoder
 
         if (string.Equals(status, "success", StringComparison.Ordinal))
         {
+            if (body.TryGetProperty("warning", out var warning) && HasDeprecationCode(warning))
+                LogDeprecation(logger, warning);
             return body;
         }
 
@@ -76,12 +75,25 @@ internal static class ResponseDecoder
 
     private static bool IsDeprecationPassThrough(JsonElement body)
     {
-        if (!body.TryGetProperty("error", out var err) || err.ValueKind != JsonValueKind.Object) return false;
-        if (!err.TryGetProperty("error_code", out var c)) return false;
-        var code = ErrorRaiser.DecodeErrorCode(c);
-        if (code != DeprecatedParamsCode) return false;
+        if (!body.TryGetProperty("error", out var err) || !HasDeprecationCode(err)) return false;
         if (!body.TryGetProperty("result", out var r)) return false;
         return r.ValueKind != JsonValueKind.Null;
+    }
+
+    private static bool HasDeprecationCode(JsonElement e) =>
+        e.ValueKind == JsonValueKind.Object
+        && e.TryGetProperty("error_code", out var c)
+        && ErrorRaiser.DecodeErrorCode(c) == DeprecatedParamsCode;
+
+    private static void LogDeprecation(ILogger logger, JsonElement e)
+    {
+        var msg = e.TryGetProperty("error_message", out var em) && em.ValueKind == JsonValueKind.String
+            ? em.GetString()
+            : "Deprecated parameter used";
+        logger.LogWarning("AudD deprecation (code 51): {Message}", msg);
+        // A client without a logger still shows the message in a debugger's output.
+        if (logger is NullLogger or NullLogger<AudD>)
+            Trace.TraceWarning("AudD deprecation (code 51): " + msg);
     }
 
     private static JsonElement RewriteAsSuccess(JsonElement original)

@@ -41,19 +41,33 @@ public class RetryPolicyTests
         Assert.True(RetryClassifier.ShouldRetryException(new TaskCanceledException(), RetryClass.Read));
     }
 
-    [Fact]
-    public void Recognition_RetriesOnPreUploadOnly()
+    [Theory]
+    [InlineData(HttpRequestError.NameResolutionError)]
+    [InlineData(HttpRequestError.ConnectionError)]
+    [InlineData(HttpRequestError.SecureConnectionError)]
+    [InlineData(HttpRequestError.ProxyTunnelError)]
+    public void RecognitionAndMutating_RetryWhenNoConnectionCouldBeMade(HttpRequestError error)
     {
-        // HttpRequestException is treated as pre-upload
-        Assert.True(RetryClassifier.ShouldRetryException(new HttpRequestException("net"), RetryClass.Recognition));
-        // TaskCanceledException = read-timeout-after-upload — DO NOT retry (cost protection)
-        Assert.False(RetryClassifier.ShouldRetryException(new TaskCanceledException(), RetryClass.Recognition));
+        var exc = new HttpRequestException(error);
+        Assert.True(RetryClassifier.ShouldRetryException(exc, RetryClass.Recognition));
+        Assert.True(RetryClassifier.ShouldRetryException(exc, RetryClass.Mutating));
+    }
+
+    [Theory]
+    [InlineData(HttpRequestError.ResponseEnded)]
+    [InlineData(HttpRequestError.Unknown)]
+    [InlineData(null)] // from a handler that doesn't say
+    public void RecognitionAndMutating_DoNotRetryWhenTheServerMayHaveTheRequest(HttpRequestError? error)
+    {
+        var exc = error is { } e ? new HttpRequestException(e) : new HttpRequestException("net");
+        Assert.False(RetryClassifier.ShouldRetryException(exc, RetryClass.Recognition));
+        Assert.False(RetryClassifier.ShouldRetryException(exc, RetryClass.Mutating));
     }
 
     [Fact]
-    public void Mutating_RetriesOnPreUploadOnly()
+    public void RecognitionAndMutating_DoNotRetryATimeout()
     {
-        Assert.True(RetryClassifier.ShouldRetryException(new HttpRequestException("net"), RetryClass.Mutating));
+        Assert.False(RetryClassifier.ShouldRetryException(new TaskCanceledException(), RetryClass.Recognition));
         Assert.False(RetryClassifier.ShouldRetryException(new TaskCanceledException(), RetryClass.Mutating));
     }
 }

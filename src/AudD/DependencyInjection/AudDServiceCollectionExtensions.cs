@@ -74,16 +74,15 @@ public static class AudDServiceCollectionExtensions
             {
                 // Resolve a fresh HttpClient from the factory per request rather
                 // than capturing one at construction — that keeps IHttpClientFactory's
-                // handler rotation intact and never inherits the factory client's
-                // 100s default timeout (the SDK enforces its own deadline).
+                // handler rotation intact.
                 var httpName = opts.HttpClientName;
                 var enterpriseName = opts.EnterpriseHttpClientName;
                 Func<HttpClient> httpResolver = httpName is null
-                    ? () => clientFactory.CreateClient()
-                    : () => clientFactory.CreateClient(httpName);
+                    ? () => WithoutDefaultTimeout(clientFactory.CreateClient())
+                    : () => WithoutDefaultTimeout(clientFactory.CreateClient(httpName));
                 Func<HttpClient> enterpriseResolver = enterpriseName is null
-                    ? () => clientFactory.CreateClient()
-                    : () => clientFactory.CreateClient(enterpriseName);
+                    ? () => WithoutDefaultTimeout(clientFactory.CreateClient())
+                    : () => WithoutDefaultTimeout(clientFactory.CreateClient(enterpriseName));
 
                 return new AudD(
                     apiToken: opts.ApiToken,
@@ -104,6 +103,18 @@ public static class AudDServiceCollectionExtensions
         });
 
         return new AudDBuilder(services);
+    }
+
+    /// <summary>
+    /// Every new HttpClient ends its requests after 100 seconds, which would cut off a long
+    /// enterprise scan. The SDK sets its own deadlines, so that default is taken off; a limit
+    /// you set on your named client stays.
+    /// </summary>
+    private static HttpClient WithoutDefaultTimeout(HttpClient client)
+    {
+        if (client.Timeout == TimeSpan.FromSeconds(100))
+            client.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
+        return client;
     }
 }
 

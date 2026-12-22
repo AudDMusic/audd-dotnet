@@ -16,7 +16,7 @@ The API itself is so simple that it can easily be used even without an SDK: [doc
 dotnet add package AudD
 ```
 
-Get your API token at [dashboard.audd.io](https://dashboard.audd.io).
+Get your API token at [dashboard.audd.io](https://dashboard.audd.io). The first 300 requests are free.
 
 Recognize from a URL:
 
@@ -103,7 +103,7 @@ Console.WriteLine(result?.Spotify?.Uri);      // spotify:track:...
 Console.WriteLine(result?.PreviewUrl());      // first preview across requested providers, null if none
 ```
 
-Valid `returnMetadata` values: `apple_music`, `spotify`, `deezer`, `musicbrainz`. The corresponding properties (`AppleMusic`, `Spotify`, `Deezer`, `Napster`, `MusicBrainz`) stay `null` when not requested.
+Valid `returnMetadata` values: `apple_music`, `spotify`, `deezer`, `musicbrainz`. The corresponding properties (`AppleMusic`, `Spotify`, `Deezer`, `MusicBrainz`) stay `null` when not requested.
 
 `EnterpriseMatch` (returned by `RecognizeEnterpriseAsync`) carries the same core tags plus `Score`, `Isrc`, `Upc`, `AudioId` (set on matches from your custom catalog, where `IsCustomMatch` is `true`), and where the song plays in the file. `StartSeconds` and `EndSeconds` give that position in seconds, measured from the start of your file — precise because the SDK requests accurate offsets by default (pass `accurateOffsets: false` to turn that off). Behind them, `StartOffset` and `EndOffset` are the raw offsets in milliseconds relative to the fragment the server matched. Access to `Isrc`, `Upc`, and `Score` requires a Startup plan or higher — [contact us](mailto:api@audd.io) for enterprise features.
 
@@ -264,18 +264,20 @@ var audd = new AudD.AudD(
 
 `AudD` implements `IDisposable` and `IAsyncDisposable`; if you didn't pass your own `HttpClient`, dispose the client at app shutdown to release the underlying transport. A single instance is safe to share across threads and ASP.NET Core requests — construct it once, reuse it.
 
-**Timeouts.** Defaults are 60 s read for standard endpoints and 1 hour read for the enterprise endpoint. Override per call with the `timeout:` parameter or by passing a `CancellationToken`.
+**Timeouts.** Each attempt can take up to 60 s on the standard endpoints and up to 1 hour on the enterprise endpoint, the upload included. Override per call with the `timeout:` parameter or by passing a `CancellationToken`.
+
+**Deprecation warnings.** When a request uses a deprecated parameter, it still gets its result, and the SDK logs a warning. Pass `logger:` to see it (with `AddAudD`, it goes to your application's log). Without a logger, it's written with `Trace.TraceWarning`, which shows it in the debugger's output.
 
 **Retries.** Calls are classified by cost and retried accordingly:
 
 | Class | Endpoints | Retried on |
 |---|---|---|
-| `Recognition` | `RecognizeAsync`, `RecognizeEnterpriseAsync`, `Advanced.*` | transport failures (`HttpRequestException`) and 5xx responses |
+| `Recognition` | `RecognizeAsync`, `RecognizeEnterpriseAsync`, `Advanced.*` | failures to connect (DNS, TCP, TLS) and 5xx responses |
 | `Read` | `Streams.ListAsync`, `Streams.GetCallbackUrlAsync`, longpoll | transport failures and timeouts, plus 408, 429, and 5xx |
-| `Mutating` | `Streams.SetCallbackUrlAsync`, `Streams.AddAsync`, `Streams.DeleteAsync` | transport failures only — never 5xx (the change may already have been applied) |
+| `Mutating` | `Streams.SetCallbackUrlAsync`, `Streams.AddAsync`, `Streams.DeleteAsync` | failures to connect only — never 5xx (the change may already have been applied) |
 | — | `CustomCatalog.AddAsync` | never retried automatically — check the error before sending it again |
 
-A recognition call that times out after the audio has been sent is surfaced rather than retried — the server may already be processing it.
+A recognition call that times out, or whose connection breaks after the audio was sent, is surfaced rather than retried: the server may already have the audio. A 5xx answer comes after the upload, so each retry sends the audio again. Pass `maxRetries: 1` to send every call once.
 
 **Inspection hook.** Pass `onEvent:` (constructor) or `WithOnEvent(...)` (DI) to receive an `AudDEvent` for every request / response / exception — useful for metrics, tracing, or dropping a `RequestId` into your logs. Events never carry the api_token or request bytes; exceptions thrown from the hook are swallowed so observability can't break the request path.
 
@@ -306,23 +308,32 @@ foreach (var stream in await audd.Streams.ListAsync())
 The callback receives JSON; parse it into a typed event from your webhook handler:
 
 ```csharp
-app.MapPost("/audd-callback", async (HttpRequest req, AudD.AudD audd) =>
+app.MapPost("/audd-callback", async (HttpRequest req, AudD.AudD audd, ILogger<Program> log) =>
 {
-    var ev = await audd.Streams.HandleCallbackAsync(req.Body);
-    switch (ev)
+    try
     {
-        case CallbackEvent.Match m:
-            Console.WriteLine($"{m.Value.Song.Artist} — {m.Value.Song.Title}");
-            // m.Value.Alternatives may contain extra candidates with a
-            // different artist/title (variant catalog releases).
-            break;
-        case CallbackEvent.Notification n:
-            Console.WriteLine($"notification: {n.Value.NotificationMessage}");
-            break;
+        switch (await audd.Streams.HandleCallbackAsync(req.Body))
+        {
+            case CallbackEvent.Match m:
+                Console.WriteLine($"{m.Value.Song.Artist} — {m.Value.Song.Title}");
+                break;
+            case CallbackEvent.Notification n:
+                Console.WriteLine($"notification: {n.Value.NotificationMessage}");
+                break;
+        }
     }
+    catch (AudDSerializationException e)
+    {
+        log.LogWarning("not a callback: {Message}", e.Message);
+    }
+    // 200 OK in every case: a callback that gets another status is queued and sent again
     return Results.Ok();
 });
 ```
+
+Answer `200 OK` to every POST on the callback path, and log a body you can't read: a callback that gets another status is [put in a queue and sent again](https://docs.audd.io/streams#using-callbacks).
+
+A match is one play of a song. `Song` is the top match; `Alternatives` can have other candidates for the same play, sometimes with a different artist or title.
 
 `HandleCallbackAsync` reads from any `Stream`. If you already have the bytes (queue consumer, replay tool), use `AudDHelpers.ParseCallback(bodyText)` or `AudDHelpers.HandleCallback(bytes)`.
 

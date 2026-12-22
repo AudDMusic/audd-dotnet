@@ -198,6 +198,20 @@ public class AudDClientHttpTests : IDisposable
     }
 
     [Fact]
+    public async Task RecognizeEnterprise_GivesPositionsToTheMillisecond()
+    {
+        _server.Given(Request.Create().WithPath("/").UsingPost())
+               .RespondWith(Response.Create().WithStatusCode(200)
+                   .WithHeader("Content-Type", "application/json")
+                   .WithBody("""{"status":"success","result":[{"offset":"00:24","songs":[{"start_offset":9020,"end_offset":9980}]}]}"""));
+
+        await using var audd = new global::AudD.AudD("test", httpClient: _client, enterpriseHttpClient: _client);
+        var match = Assert.Single(await audd.RecognizeEnterpriseAsync("https://x.example/y.mp3", limit: 1));
+        Assert.Equal(33.02, match.StartSeconds); // exactly, not 33.019999999999996
+        Assert.Equal(33.98, match.EndSeconds);
+    }
+
+    [Fact]
     public async Task RecognizeEnterprise_AnchorsOffsetsToFileSeconds_AndDefaultsAccurateOffsetsOn()
     {
         // Two chunks: the first at file offset 00:01:00 (60s) with a song whose

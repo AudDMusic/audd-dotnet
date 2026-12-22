@@ -35,9 +35,17 @@ switch (ev)
 
 // In an ASP.NET Core webhook handler:
 //
-//   app.MapPost("/audd-callback", async (HttpRequest req, AudD.AudD audd) =>
+//   app.MapPost("/audd-callback", async (HttpRequest req, AudD.AudD audd, ILogger<Program> log) =>
 //   {
-//       var ev = await audd.Streams.HandleCallbackAsync(req.Body);
-//       // pattern-match as above
+//       try
+//       {
+//           var ev = await audd.Streams.HandleCallbackAsync(req.Body);
+//           // pattern-match as above
+//       }
+//       catch (AudDSerializationException e)
+//       {
+//           log.LogWarning("not a callback: {Message}", e.Message);
+//       }
+//       // 200 OK in every case: a callback that gets another status is queued and sent again
 //       return Results.Ok();
 //   });

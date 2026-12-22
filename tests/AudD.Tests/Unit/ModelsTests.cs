@@ -82,6 +82,16 @@ public class ModelsTests
     }
 
     [Fact]
+    public void StreamCallback_CarriesTheAudioIdOfASongFromYourOwnCatalog()
+    {
+        var ev = AudDHelpers.ParseCallback("""{"result":{"results":[{"audio_id":146,"title":"T"},{"title":"U"}]}}""");
+        var match = Assert.IsType<CallbackEvent.Match>(ev).Value;
+        Assert.Equal(146, match.Song.AudioId);
+        Assert.False(match.Song.Extras.ContainsKey("audio_id"));
+        Assert.Null(match.Alternatives[0].AudioId);
+    }
+
+    [Fact]
     public void StreamCallback_MultipleCandidates_SplitsIntoSongAndAlternatives()
     {
         var json = """
@@ -161,5 +171,57 @@ public class ModelsTests
         Assert.Null(match.Isrc);
         Assert.Null(match.Upc);
         Assert.Null(match.Label);
+    }
+
+    [Theory]
+    [InlineData("""{"result":{"radio_id":[7],"timestamp":{"a":1},"play_length":[1],"results":[]}}""")]
+    [InlineData("""{"result":{"results":"x"}}""")]
+    [InlineData("""{"result":{"results":{"title":"T"}}}""")]
+    [InlineData("""{"result":{"results":null}}""")]
+    public void Callback_FieldsOfTheWrongKind_AreNotAnError(string json)
+    {
+        var match = Assert.IsType<CallbackEvent.Match>(AudDHelpers.ParseCallback(json)).Value;
+        Assert.Null(match.RadioId);
+        Assert.Null(match.Timestamp);
+        Assert.Null(match.PlayLength);
+        Assert.Empty(match.Song.Title);
+        Assert.Empty(match.Alternatives);
+    }
+
+    [Fact]
+    public void Callback_EntriesThatAreNotSongs_AreSkipped()
+    {
+        var json = """{"result":{"results":[1,null,"x",{"title":7,"score":"85"}]}}""";
+        var match = Assert.IsType<CallbackEvent.Match>(AudDHelpers.ParseCallback(json)).Value;
+        Assert.Equal("7", match.Song.Title);
+        Assert.Equal(85, match.Song.Score);
+        Assert.Empty(match.Alternatives);
+    }
+
+    [Fact]
+    public void Callback_NotificationWithFieldsOfTheWrongKind_IsNotAnError()
+    {
+        var json = """{"notification":{"radio_id":[3],"notification_code":{"a":1},"notification_message":"can't connect"},"time":{"a":1}}""";
+        var note = Assert.IsType<CallbackEvent.Notification>(AudDHelpers.ParseCallback(json)).Value;
+        Assert.Null(note.RadioId);
+        Assert.Null(note.NotificationCode);
+        Assert.Null(note.Time);
+        Assert.Equal("can't connect", note.NotificationMessage);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("hello")]
+    [InlineData("null")]
+    [InlineData("7")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("""{"result":null}""")]
+    [InlineData("""{"result":[]}""")]
+    [InlineData("""{"notification":null}""")]
+    [InlineData("""{"notification":[]}""")]
+    public void BodiesThatAreNotCallbacks_ThrowTheSdksException(string body)
+    {
+        Assert.Throws<AudDSerializationException>(() => AudDHelpers.ParseCallback(body));
     }
 }

@@ -341,6 +341,46 @@ public class ResponseHardeningTests : IDisposable
     // ---- D4: DI resolves a fresh client per request from the factory ----
 
     [Fact]
+    public async Task AddAudD_FactoryClient_LosesOnlyItsDefaultTimeLimit()
+    {
+        // HttpClient's own limit of 100 seconds would end a long enterprise scan, which can take up to an hour.
+        var factory = new ClientsWithTimeouts();
+        var services = new ServiceCollection();
+        services.AddSingleton<IHttpClientFactory>(factory);
+        services.AddAudD(opts =>
+        {
+            opts.ApiToken = "x";
+            opts.HttpClientName = "limit-of-its-own";
+        });
+        await using var sp = services.BuildServiceProvider();
+        var audd = sp.GetRequiredService<global::AudD.AudD>();
+
+        await audd.RecognizeAsync("https://example.com/a.mp3");
+        await audd.RecognizeEnterpriseAsync("https://example.com/a.mp3", limit: 1);
+
+        Assert.Equal(TimeSpan.FromSeconds(20), factory.Clients["limit-of-its-own"].Timeout);
+        Assert.Equal(System.Threading.Timeout.InfiniteTimeSpan, factory.Clients[""].Timeout);
+    }
+
+    private sealed class ClientsWithTimeouts : IHttpClientFactory
+    {
+        public Dictionary<string, HttpClient> Clients { get; } = new();
+
+        public HttpClient CreateClient(string name)
+        {
+            var client = new HttpClient(new NoMatchHandler());
+            if (name == "limit-of-its-own") client.Timeout = TimeSpan.FromSeconds(20);
+            return Clients[name] = client;
+        }
+
+        private sealed class NoMatchHandler : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+                Task.FromResult(new HttpResponseMessage { Content = new StringContent("""{"status":"success","result":null}""") });
+        }
+    }
+
+    [Fact]
     public async Task AddAudD_ResolvesClientPerRequest_FromFactory()
     {
         var services = new ServiceCollection();
