@@ -31,8 +31,10 @@ internal static class TolerantParser
     {
         /// <summary>String value (or null).</summary>
         String,
-        /// <summary>Integer value (or null). Numeric target backed by a CLR integer type (int/long).</summary>
+        /// <summary>Integer value (or null). Numeric target backed by a CLR <c>long</c>.</summary>
         Number,
+        /// <summary>Integer value (or null). Numeric target backed by a CLR <c>int</c>.</summary>
+        Int32,
         /// <summary>Floating-point value (or null). Numeric target backed by a CLR double/float.</summary>
         Float,
         /// <summary>Boolean value (or null).</summary>
@@ -42,6 +44,59 @@ internal static class TolerantParser
         /// <summary>Array value (or null).</summary>
         Array,
     }
+
+    /// <summary>
+    /// The known fields inside the provider blocks, which have the same names in
+    /// every kind of result. A field that isn't listed is kept as it is.
+    /// </summary>
+    private static readonly Dictionary<string, Dictionary<string, Expect>> ProviderBlockProps = new(StringComparer.Ordinal)
+    {
+        ["apple_music"] = new(StringComparer.Ordinal)
+        {
+            ["artistName"] = Expect.String,
+            ["url"] = Expect.String,
+            ["durationInMillis"] = Expect.Number,
+            ["name"] = Expect.String,
+            ["isrc"] = Expect.String,
+            ["albumName"] = Expect.String,
+            ["trackNumber"] = Expect.Int32,
+            ["composerName"] = Expect.String,
+            ["discNumber"] = Expect.Int32,
+            ["releaseDate"] = Expect.String,
+        },
+        ["spotify"] = new(StringComparer.Ordinal)
+        {
+            ["id"] = Expect.String,
+            ["name"] = Expect.String,
+            ["duration_ms"] = Expect.Number,
+            ["explicit"] = Expect.Bool,
+            ["popularity"] = Expect.Int32,
+            ["track_number"] = Expect.Int32,
+            ["type"] = Expect.String,
+            ["uri"] = Expect.String,
+        },
+        ["deezer"] = new(StringComparer.Ordinal)
+        {
+            ["id"] = Expect.Number,
+            ["title"] = Expect.String,
+            ["duration"] = Expect.Number,
+            ["link"] = Expect.String,
+        },
+        ["napster"] = new(StringComparer.Ordinal)
+        {
+            ["id"] = Expect.String,
+            ["name"] = Expect.String,
+            ["isrc"] = Expect.String,
+            ["artistName"] = Expect.String,
+            ["albumName"] = Expect.String,
+        },
+        ["musicbrainz"] = new(StringComparer.Ordinal)
+        {
+            ["id"] = Expect.String,
+            ["title"] = Expect.String,
+            ["length"] = Expect.Number,
+        },
+    };
 
     public static T ParseObject<T>(
         JsonElement element,
@@ -81,34 +136,60 @@ internal static class TolerantParser
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))
         {
-            w.WriteStartObject();
-            foreach (var prop in element.EnumerateObject())
-            {
-                if (knownProps.TryGetValue(prop.Name, out var expect))
-                {
-                    if (prop.Value.ValueKind == JsonValueKind.Null || Matches(expect, prop.Value))
-                    {
-                        prop.WriteTo(w);
-                    }
-                    else if (TryCoerce(prop.Value, expect, out var coerced))
-                    {
-                        // Coerce a convertible wrong-typed scalar to its target shape.
-                        w.WritePropertyName(prop.Name);
-                        coerced(w);
-                    }
-                    // else: drop the un-coercible known field (reads as null/absent).
-                }
-                else
-                {
-                    // Unknown property — keep it verbatim (flows to Extras).
-                    prop.WriteTo(w);
-                }
-            }
-            w.WriteEndObject();
+            WriteSanitized(w, element, knownProps);
         }
         ms.Position = 0;
         using var doc = JsonDocument.Parse(ms);
         return doc.RootElement.Clone();
+    }
+
+    private static void WriteSanitized(Utf8JsonWriter w, JsonElement element, IReadOnlyDictionary<string, Expect> knownProps)
+    {
+        w.WriteStartObject();
+        foreach (var prop in element.EnumerateObject())
+        {
+            if (!knownProps.TryGetValue(prop.Name, out var expect) || prop.Value.ValueKind == JsonValueKind.Null)
+            {
+                // Unknown property — keep it verbatim (flows to Extras).
+                prop.WriteTo(w);
+            }
+            else if (Matches(expect, prop.Value))
+            {
+                if (ProviderBlockProps.TryGetValue(prop.Name, out var blockProps))
+                {
+                    w.WritePropertyName(prop.Name);
+                    WriteSanitizedBlock(w, prop.Value, blockProps);
+                }
+                else
+                {
+                    prop.WriteTo(w);
+                }
+            }
+            else if (TryCoerce(prop.Value, expect, out var coerced))
+            {
+                // Coerce a convertible wrong-typed scalar to its target shape.
+                w.WritePropertyName(prop.Name);
+                coerced(w);
+            }
+            // else: drop the un-coercible known field (reads as null/absent).
+        }
+        w.WriteEndObject();
+    }
+
+    /// <summary>One provider block: an object, or a list whose entries are objects (an entry of another kind is dropped).</summary>
+    private static void WriteSanitizedBlock(Utf8JsonWriter w, JsonElement block, IReadOnlyDictionary<string, Expect> knownProps)
+    {
+        if (block.ValueKind == JsonValueKind.Object)
+        {
+            WriteSanitized(w, block, knownProps);
+            return;
+        }
+        w.WriteStartArray();
+        foreach (var entry in block.EnumerateArray())
+        {
+            if (entry.ValueKind == JsonValueKind.Object) WriteSanitized(w, entry, knownProps);
+        }
+        w.WriteEndArray();
     }
 
     private static bool Matches(Expect expect, JsonElement value)
@@ -117,10 +198,11 @@ internal static class TolerantParser
         return expect switch
         {
             Expect.String => kind == JsonValueKind.String,
-            // An int target only "matches" a number the strict pass will accept
-            // (an integer that fits Int64). A fractional/oversized number falls
-            // through to coercion (truncation) rather than failing the retry.
+            // An integer target only "matches" a number the strict pass will
+            // accept (an integer that fits its CLR type). A fractional/oversized
+            // number falls through to coercion rather than failing the retry.
             Expect.Number => kind == JsonValueKind.Number && value.TryGetInt64(out _),
+            Expect.Int32 => kind == JsonValueKind.Number && value.TryGetInt32(out _),
             Expect.Float => kind == JsonValueKind.Number,
             Expect.Bool => kind == JsonValueKind.True || kind == JsonValueKind.False,
             Expect.Object => kind == JsonValueKind.Object,
@@ -147,9 +229,11 @@ internal static class TolerantParser
                 return true;
             }
             case Expect.Number:
+            case Expect.Int32:
             {
                 var n = CoerceToInt64(value);
                 if (n is null) return false;
+                if (expect == Expect.Int32 && (n < int.MinValue || n > int.MaxValue)) return false;
                 write = w => w.WriteNumberValue(n.Value);
                 return true;
             }
@@ -190,7 +274,8 @@ internal static class TolerantParser
 
     /// <summary>
     /// float → truncate toward zero; numeric string → parse (full-string,
-    /// invariant, "7.9" → 7); bool → 0/1; anything else → null.
+    /// invariant, "7.9" → 7); bool → 0/1; anything else, and a number no
+    /// <c>long</c> can hold → null.
     /// </summary>
     internal static long? CoerceToInt64(JsonElement value)
     {
@@ -198,11 +283,11 @@ internal static class TolerantParser
         {
             case JsonValueKind.Number:
                 if (value.TryGetInt64(out var i)) return i;
-                if (value.TryGetDouble(out var dn) && IsFinite(dn)) return (long)dn;
-                return null;
+                return value.TryGetDouble(out var dn) ? Truncate(dn) : null;
             case JsonValueKind.String:
-                var d = ParseNumericString(value.GetString());
-                return d is null ? null : (long)d.Value;
+                var s = value.GetString();
+                if (long.TryParse(s?.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var l)) return l;
+                return ParseNumericString(s) is { } d ? Truncate(d) : null;
             case JsonValueKind.True: return 1;
             case JsonValueKind.False: return 0;
             default: return null;
@@ -268,4 +353,8 @@ internal static class TolerantParser
     }
 
     private static bool IsFinite(double d) => !double.IsNaN(d) && !double.IsInfinity(d);
+
+    /// <summary>The whole part of <paramref name="d"/>, or null when no <c>long</c> can hold it.</summary>
+    private static long? Truncate(double d)
+        => d >= -9223372036854775808d && d < 9223372036854775808d ? (long)d : (long?)null;
 }

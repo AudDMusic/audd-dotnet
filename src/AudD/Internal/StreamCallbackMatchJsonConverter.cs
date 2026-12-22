@@ -31,7 +31,7 @@ internal sealed class StreamCallbackMatchJsonConverter : JsonConverter<StreamCal
         ["audio_id"] = TolerantParser.Expect.Number,
         ["artist"] = TolerantParser.Expect.String,
         ["title"] = TolerantParser.Expect.String,
-        ["score"] = TolerantParser.Expect.Number,
+        ["score"] = TolerantParser.Expect.Int32,
         ["album"] = TolerantParser.Expect.String,
         ["release_date"] = TolerantParser.Expect.String,
         ["label"] = TolerantParser.Expect.String,

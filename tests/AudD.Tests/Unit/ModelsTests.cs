@@ -210,6 +210,79 @@ public class ModelsTests
     }
 
     [Theory]
+    [InlineData("1e19")]
+    [InlineData("-1e19")]
+    [InlineData("1e999")]
+    [InlineData("99999999999999999999")]
+    [InlineData("-99999999999999999999")]
+    [InlineData("9223372036854775808")]
+    [InlineData("\"1e19\"")]
+    [InlineData("\"99999999999999999999\"")]
+    public void Callback_ANumberThatDoesNotFit_LeavesOnlyItsFieldEmpty(string number)
+    {
+        var match = MatchWithEveryNumber(number);
+        Assert.Null(match.RadioId);
+        Assert.Null(match.PlayLength);
+        Assert.Equal("T", match.Song.Title);
+        Assert.Null(match.Song.Score);
+        Assert.Null(match.Song.AudioId);
+
+        var note = NotificationWithEveryNumber(number);
+        Assert.Null(note.RadioId);
+        Assert.Null(note.NotificationCode);
+        Assert.Null(note.Time);
+        Assert.Equal("can't connect", note.NotificationMessage);
+    }
+
+    [Theory]
+    [InlineData("5000000000")]
+    [InlineData("5e9")]
+    [InlineData("\"5000000000\"")]
+    [InlineData("\"5e9\"")]
+    public void Callback_ANumberThatOnlyFitsALong_LeavesTheIntFieldsEmpty(string number)
+    {
+        var match = MatchWithEveryNumber(number);
+        Assert.Equal(5_000_000_000, match.RadioId);
+        Assert.Equal(5_000_000_000, match.PlayLength);
+        Assert.Equal("T", match.Song.Title);
+        Assert.Null(match.Song.Score);
+        Assert.Equal(5_000_000_000, match.Song.AudioId);
+
+        var note = NotificationWithEveryNumber(number);
+        Assert.Equal(5_000_000_000, note.RadioId);
+        Assert.Null(note.NotificationCode);
+        Assert.Equal(5_000_000_000, note.Time);
+        Assert.Equal("can't connect", note.NotificationMessage);
+    }
+
+    [Fact]
+    public void Callback_AWrongTypeInsideAProviderBlock_KeepsTheSong()
+    {
+        var json = """
+            {"result":{"radio_id":7,"results":[{"artist":"A","title":"T","score":90,
+              "apple_music":{"name":"N","trackNumber":5000000000},"spotify":{"name":"S","popularity":"high"}}]}}
+            """;
+        var song = Assert.IsType<CallbackEvent.Match>(AudDHelpers.ParseCallback(json)).Value.Song;
+        Assert.Equal(("A", "T", 90), (song.Artist, song.Title, song.Score));
+        Assert.Equal("N", song.AppleMusic!.Name);
+        Assert.Null(song.AppleMusic.TrackNumber);
+        Assert.Equal("S", song.Spotify!.Name);
+        Assert.Null(song.Spotify.Popularity);
+    }
+
+    private static StreamCallbackMatch MatchWithEveryNumber(string number)
+    {
+        var json = """{"result":{"radio_id":#,"play_length":#,"results":[{"title":"T","score":#,"audio_id":#}]}}""";
+        return Assert.IsType<CallbackEvent.Match>(AudDHelpers.ParseCallback(json.Replace("#", number))).Value;
+    }
+
+    private static StreamCallbackNotification NotificationWithEveryNumber(string number)
+    {
+        var json = """{"notification":{"radio_id":#,"notification_code":#,"notification_message":"can't connect"},"time":#}""";
+        return Assert.IsType<CallbackEvent.Notification>(AudDHelpers.ParseCallback(json.Replace("#", number))).Value;
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("hello")]
     [InlineData("null")]

@@ -115,6 +115,45 @@ public class ResponseHardeningTests : IDisposable
     }
 
     [Fact]
+    public async Task RecognizeAsync_AWrongTypeInsideAProviderBlock_CostsOnlyThatField()
+    {
+        RespondRecognize("""
+            {"status":"success","result":{"timecode":"00:56","artist":"A","title":"T",
+              "apple_music":{"name":"N","trackNumber":"3","discNumber":{"a":1},"durationInMillis":210.7,"playParams":{"id":"1"}},
+              "spotify":{"name":{"a":1},"popularity":66.0,"explicit":"yes","uri":"u"},
+              "deezer":{"id":"12","title":5,"duration":99999999999999999999},
+              "napster":{"id":7},
+              "musicbrainz":[7,{"id":5,"title":"M","length":"300","score":"100"}]}}
+            """);
+        await using var audd = NewClient();
+        var result = await audd.RecognizeAsync("https://x.example/y.mp3");
+        Assert.NotNull(result);
+        Assert.Equal("A", result!.Artist);
+        Assert.Equal("T", result.Title);
+
+        Assert.Equal("N", result.AppleMusic!.Name);
+        Assert.Equal(3, result.AppleMusic.TrackNumber);
+        Assert.Null(result.AppleMusic.DiscNumber);
+        Assert.Equal(210, result.AppleMusic.DurationInMillis);
+        Assert.Equal("1", result.AppleMusic.Extras["playParams"].GetProperty("id").GetString());
+        Assert.Null(result.Spotify!.Name);
+        Assert.Equal(66, result.Spotify.Popularity);
+        Assert.True(result.Spotify.Explicit);
+        Assert.Equal("u", result.Spotify.Uri);
+        Assert.Equal(12, result.Deezer!.Id);
+        Assert.Equal("5", result.Deezer.Title);
+        Assert.Null(result.Deezer.Duration);
+#pragma warning disable CS0618 // Napster is no longer available
+        Assert.Equal("7", result.Napster!.Id);
+#pragma warning restore CS0618
+        var entry = Assert.Single(result.MusicBrainz!);
+        Assert.Equal("5", entry.Id);
+        Assert.Equal("M", entry.Title);
+        Assert.Equal(300, entry.Length);
+        Assert.Equal("100", entry.Score!.Value.GetString());
+    }
+
+    [Fact]
     public async Task RecognizeAsync_ResultWrongShape_DoesNotThrow()
     {
         RespondRecognize("""{"status":"success","result":"weird"}""");

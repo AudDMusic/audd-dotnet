@@ -71,6 +71,9 @@ public class CoercionTests
     [InlineData("-7.9", -7L)]         // truncate toward zero (not floor)
     [InlineData("true", 1L)]
     [InlineData("false", 0L)]
+    [InlineData("9223372036854775807", long.MaxValue)]
+    [InlineData("\"9223372036854775807\"", long.MaxValue)]
+    [InlineData("\"-9223372036854775808\"", long.MinValue)]
     public void CoerceToInt64_Convertible(string json, long expected)
     {
         Assert.Equal(expected, TolerantParser.CoerceToInt64(E(json)));
@@ -86,6 +89,10 @@ public class CoercionTests
     [InlineData("null")]
     [InlineData("[1]")]
     [InlineData("{}")]
+    [InlineData("1e19")]
+    [InlineData("-1e19")]
+    [InlineData("9223372036854775808")]
+    [InlineData("\"9223372036854775808\"")]
     public void CoerceToInt64_NotConvertible_IsNull(string json)
     {
         Assert.Null(TolerantParser.CoerceToInt64(E(json)));

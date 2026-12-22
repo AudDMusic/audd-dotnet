@@ -11,7 +11,7 @@ public static class AudDHelpers
     {
         ["radio_id"] = Internal.TolerantParser.Expect.Number,
         ["stream_running"] = Internal.TolerantParser.Expect.Bool,
-        ["notification_code"] = Internal.TolerantParser.Expect.Number,
+        ["notification_code"] = Internal.TolerantParser.Expect.Int32,
         ["notification_message"] = Internal.TolerantParser.Expect.String,
     };
 
@@ -165,9 +165,7 @@ public static class AudDHelpers
                 AudDJsonContext.Default.StreamCallbackNotification,
                 NotificationKnownProps,
                 static () => new StreamCallbackNotification());
-            long? time = null;
-            if (body.TryGetProperty("time", out var t) && t.ValueKind == JsonValueKind.Number && t.TryGetInt64(out var tv))
-                time = tv;
+            var time = body.TryGetProperty("time", out var t) ? Internal.TolerantParser.CoerceToInt64(t) : null;
             return new CallbackEvent.Notification(notif with { Time = time, RawResponse = body });
         }
 

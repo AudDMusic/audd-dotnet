@@ -60,7 +60,7 @@ public sealed class AudD : IDisposable, IAsyncDisposable
 
     internal static readonly Dictionary<string, TolerantParser.Expect> EnterpriseMatchKnownProps = new(StringComparer.Ordinal)
     {
-        ["score"] = TolerantParser.Expect.Number,
+        ["score"] = TolerantParser.Expect.Int32,
         ["timecode"] = TolerantParser.Expect.String,
         ["audio_id"] = TolerantParser.Expect.Number,
         ["artist"] = TolerantParser.Expect.String,
