@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace AudD.Internal;
 
 /// <summary>
-/// Centralized response decoder. Mirrors audd-python's _decode_or_raise.
+/// Centralized response decoder.
 ///
 /// Distinguishes:
 /// <list type="bullet">

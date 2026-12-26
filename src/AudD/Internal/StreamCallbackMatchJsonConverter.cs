@@ -9,9 +9,8 @@ namespace AudD.Internal;
 /// (index 0) and <see cref="StreamCallbackMatch.Alternatives"/> (the rest), and
 /// captures unknown top-level keys into <see cref="StreamCallbackMatch.Extras"/>.
 ///
-/// <para>Mirror of audd-go's <c>parseMatch</c> helper. The split-on-index-zero is the
-/// load-bearing piece — the SDK promises <see cref="StreamCallbackMatch.Song"/> is the
-/// top match, regardless of how many candidates the server returned.</para>
+/// <para>The SDK promises that <see cref="StreamCallbackMatch.Song"/> is the top match,
+/// regardless of how many candidates the server returned.</para>
 /// </summary>
 internal sealed class StreamCallbackMatchJsonConverter : JsonConverter<StreamCallbackMatch>
 {

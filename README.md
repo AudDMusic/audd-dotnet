@@ -126,7 +126,7 @@ if (result.AppleMusic is not null
 }
 ```
 
-`Extras` is an `IDictionary<string, JsonElement>` populated via `[JsonExtensionData]` on every wire-boundary record. It is the supported API for fields outside the typed surface — beta features and per-account custom fields show up here. The full unparsed payload is also available on `result.RawResponse` as a `JsonElement`.
+`Extras` is an `IDictionary<string, JsonElement>` populated via `[JsonExtensionData]` on every wire-boundary record. It is the supported API for fields outside the typed surface, such as per-account custom fields. The full unparsed payload is also available on `result.RawResponse` as a `JsonElement`.
 
 For sending arbitrary form fields the typed parameters don't cover, pass an `extraParameters` dictionary:
 

@@ -3,8 +3,8 @@ using System.Text.Json;
 namespace AudD;
 
 /// <summary>
-/// Code → exception-class lookup for AudD error codes. Public + extensible: users
-/// can register handlers for new codes without waiting for an SDK release.
+/// Code → exception-class lookup for AudD error codes. Public and extensible: you can
+/// register a handler for any code.
 /// </summary>
 public static class AudDErrorMap
 {

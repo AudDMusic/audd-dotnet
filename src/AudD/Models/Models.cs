@@ -436,9 +436,8 @@ public sealed record Stream
 }
 
 /// <summary>
-/// One candidate song in a recognition match. Almost every match has exactly one
-/// <see cref="StreamCallbackMatch.Song"/>; multiple candidates only appear when the
-/// same fingerprint resolves to several near-identical catalog records.
+/// One candidate song in a recognition match. <see cref="StreamCallbackMatch.Song"/> is the
+/// top match; any others are other candidates for the same play.
 /// </summary>
 public sealed record StreamCallbackSong
 {
@@ -493,14 +492,11 @@ public sealed record StreamCallbackMatch
     public StreamCallbackSong Song { get; init; } = new();
 
     /// <summary>
-    /// Additional candidate matches when the fingerprint resolved to multiple
-    /// near-identical catalog records. Possibly empty.
+    /// Other candidates for the same play. Possibly empty.
     ///
     /// <para><b>Heads up:</b> alternatives may carry a <i>different</i> artist or title
-    /// from <see cref="Song"/> — this happens with variant catalog releases (regional
-    /// re-issues, live versions, remixes, the same recording filed under a featuring
-    /// artist's name). Don't assume alternatives are just metadata variations of the
-    /// same song.</para>
+    /// from <see cref="Song"/>. Don't assume alternatives are just metadata variations
+    /// of the same song.</para>
     /// </summary>
     public IReadOnlyList<StreamCallbackSong> Alternatives { get; init; } = Array.Empty<StreamCallbackSong>();
 
