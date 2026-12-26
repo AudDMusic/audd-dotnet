@@ -7,6 +7,9 @@ namespace AudD;
 /// <summary>Pure helpers — no HTTP, no SDK state.</summary>
 public static class AudDHelpers
 {
+    /// <summary>The most that is read of a callback's body, in bytes. A callback is much smaller.</summary>
+    private const int MaxCallbackBodyBytes = 1024 * 1024;
+
     private static readonly Dictionary<string, Internal.TolerantParser.Expect> NotificationKnownProps = new(StringComparer.Ordinal)
     {
         ["radio_id"] = Internal.TolerantParser.Expect.Number,
@@ -211,15 +214,24 @@ public static class AudDHelpers
     /// Read a streams-callback POST body from <paramref name="bodyStream"/> and parse it.
     /// Designed for use from any HTTP framework — pass <c>HttpRequest.Body</c>
     /// (ASP.NET Core), <c>req.InputStream</c> (HttpListener), or any other source.
-    /// Does not close the stream.
+    /// Reads at most 1 MiB: a larger body throws an <see cref="AudDSerializationException"/>,
+    /// and isn't read further. Does not close the stream.
     /// </summary>
     public static async Task<CallbackEvent> HandleCallbackAsync(System.IO.Stream bodyStream, CancellationToken cancellationToken = default)
     {
         if (bodyStream is null) throw new ArgumentNullException(nameof(bodyStream));
-        using var reader = new System.IO.StreamReader(bodyStream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
-        var text = await reader.ReadToEndAsync().ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-        return ParseCallback(text);
+        using var body = new System.IO.MemoryStream();
+        var part = new byte[8192];
+        int read;
+        while ((read = await bodyStream.ReadAsync(part, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            if (body.Length + read > MaxCallbackBodyBytes)
+                throw new AudDSerializationException("callback body is larger than 1 MiB");
+            body.Write(part, 0, read);
+        }
+        body.Position = 0;
+        using var reader = new System.IO.StreamReader(body, System.Text.Encoding.UTF8);
+        return ParseCallback(reader.ReadToEnd());
     }
 
     /// <summary>
