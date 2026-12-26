@@ -225,18 +225,7 @@ app.MapPost("/recognize", async (string url, AudD.AudD audd) =>
 });
 ```
 
-`AddAudD` honors `IHttpClientFactory` for both the standard and enterprise endpoints — call `services.AddHttpClient(...)` or set `HttpClientName` / `EnterpriseHttpClientName` on `AudDOptions` to plug in your own handler chain (Polly, OpenTelemetry, mTLS). Leave out a retry policy: the SDK already tries calls again (see [Configuration](#configuration)).
-
-These clients also have the default limit of .NET's `HttpClient`, 100 seconds per request, the upload included. To send long files, set a named client without this limit for the enterprise endpoint:
-
-```csharp
-builder.Services.AddHttpClient("audd-enterprise", http => http.Timeout = Timeout.InfiniteTimeSpan);
-builder.Services.AddAudD(opts =>
-{
-    builder.Configuration.GetSection("AudD").Bind(opts);
-    opts.EnterpriseHttpClientName = "audd-enterprise";
-});
-```
+`AddAudD` honors `IHttpClientFactory` for both the standard and enterprise endpoints — call `services.AddHttpClient(...)` or set `HttpClientName` / `EnterpriseHttpClientName` on `AudDOptions` to plug in your own handler chain (Polly, OpenTelemetry, mTLS). The enterprise client is given the long timeout it needs automatically.
 
 Wire the inspection hook through DI to pipe events into `ILogger<AudD>` or your metrics layer:
 
@@ -275,18 +264,20 @@ var audd = new AudD.AudD(
 
 `AudD` implements `IDisposable` and `IAsyncDisposable`; if you didn't pass your own `HttpClient`, dispose the client at app shutdown to release the underlying transport. A single instance is safe to share across threads and ASP.NET Core requests — construct it once, reuse it.
 
-**Timeouts.** Each attempt can take up to 60 s on the standard endpoints and up to 1 hour on the enterprise endpoint, the upload included. Override per call with the `timeout:` parameter or by passing a `CancellationToken`. With `AddAudD`, .NET also ends each request after 100 s, unless you change this limit [as shown above](#aspnet-core--worker-di).
+**Timeouts.** Each attempt can take up to 60 s on the standard endpoints and up to 1 hour on the enterprise endpoint, the upload included. Override per call with the `timeout:` parameter or by passing a `CancellationToken`.
+
+**Deprecation warnings.** When a request uses a deprecated parameter, it still gets its result, and the SDK logs a warning. Pass `logger:` to see it (with `AddAudD`, it goes to your application's log). Without a logger, it's written with `Trace.TraceWarning`, which shows it in the debugger's output.
 
 **Retries.** Calls are classified by cost and retried accordingly:
 
 | Class | Endpoints | Retried on |
 |---|---|---|
-| `Recognition` | `RecognizeAsync`, `RecognizeEnterpriseAsync`, `Advanced.*` | transport failures (`HttpRequestException`) and 5xx responses |
+| `Recognition` | `RecognizeAsync`, `RecognizeEnterpriseAsync`, `Advanced.*` | failures to connect (DNS, TCP, TLS) and 5xx responses |
 | `Read` | `Streams.ListAsync`, `Streams.GetCallbackUrlAsync`, longpoll | transport failures and timeouts, plus 408, 429, and 5xx |
-| `Mutating` | `Streams.SetCallbackUrlAsync`, `Streams.AddAsync`, `Streams.DeleteAsync` | transport failures only — never 5xx (the change may already have been applied) |
+| `Mutating` | `Streams.SetCallbackUrlAsync`, `Streams.AddAsync`, `Streams.DeleteAsync` | failures to connect only — never 5xx (the change may already have been applied) |
 | — | `CustomCatalog.AddAsync` | never retried automatically — check the error before sending it again |
 
-A recognition call that times out is surfaced rather than retried: the server may already have the audio. A connection can also break after the audio was sent, and a 5xx answer comes after the upload, so a retry can send the audio again. Pass `maxRetries: 1` to send every call once.
+A recognition call that times out, or whose connection breaks after the audio was sent, is surfaced rather than retried: the server may already have the audio. A 5xx answer comes after the upload, so each retry sends the audio again. Pass `maxRetries: 1` to send every call once.
 
 **Inspection hook.** Pass `onEvent:` (constructor) or `WithOnEvent(...)` (DI) to receive an `AudDEvent` for every request / response / exception — useful for metrics, tracing, or dropping a `RequestId` into your logs. Events never carry the api_token or request bytes; exceptions thrown from the hook are swallowed so observability can't break the request path.
 
@@ -344,7 +335,7 @@ Answer `200 OK` to every POST on the callback path, and log a body you can't rea
 
 A match is one play of a song. `Song` is the top match; `Alternatives` can have other candidates for the same play, sometimes with a different artist or title.
 
-`HandleCallbackAsync` reads from any `Stream`. If you already have the bytes (queue consumer, replay tool), use `AudDHelpers.ParseCallback(bodyText)` or `AudDHelpers.HandleCallback(bytes)`.
+`HandleCallbackAsync` reads from any `Stream`, but at most 1 MiB: for a larger body, it throws an `AudDSerializationException`. If you already have the bytes (queue consumer, replay tool), use `AudDHelpers.ParseCallback(bodyText)` or `AudDHelpers.HandleCallback(bytes)`.
 
 ### Receiving events without a callback URL (longpoll)
 
