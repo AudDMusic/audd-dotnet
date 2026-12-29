@@ -152,10 +152,10 @@ AudDException
     ├── AudDQuotaException              // 902
     ├── AudDSubscriptionException       // 904 / 905
     │   └── AudDCustomCatalogAccessException  // 904 from custom_catalog
-    ├── AudDInvalidRequestException     // 50 / 51 / 600 / 601 / 602 / 700–702 / 906
+    ├── AudDInvalidRequestException     // 50 / 51 / 600 / 601 / 602 / 612 / 700–702 / 906
     ├── AudDInvalidAudioException       // 300 / 400 / 500
     ├── AudDStreamLimitException        // 610
-    ├── AudDRateLimitException          // 611
+    ├── AudDRateLimitException          // 611 / 613
     ├── AudDNotReleasedException        // 907
     ├── AudDBlockedException            // 19 / 31337
     ├── AudDNeedsUpdateException        // 20
@@ -225,18 +225,7 @@ app.MapPost("/recognize", async (string url, AudD.AudD audd) =>
 });
 ```
 
-`AddAudD` honors `IHttpClientFactory` for both the standard and enterprise endpoints — call `services.AddHttpClient(...)` or set `HttpClientName` / `EnterpriseHttpClientName` on `AudDOptions` to plug in your own handler chain (Polly, OpenTelemetry, mTLS). Leave out a retry policy: the SDK already tries calls again (see [Configuration](#configuration)).
-
-These clients also have the default limit of .NET's `HttpClient`, 100 seconds per request, the upload included. To send long files, set a named client without this limit for the enterprise endpoint:
-
-```csharp
-builder.Services.AddHttpClient("audd-enterprise", http => http.Timeout = Timeout.InfiniteTimeSpan);
-builder.Services.AddAudD(opts =>
-{
-    builder.Configuration.GetSection("AudD").Bind(opts);
-    opts.EnterpriseHttpClientName = "audd-enterprise";
-});
-```
+`AddAudD` honors `IHttpClientFactory` for both the standard and enterprise endpoints — call `services.AddHttpClient(...)` or set `HttpClientName` / `EnterpriseHttpClientName` on `AudDOptions` to plug in your own handler chain (Polly, OpenTelemetry, mTLS). The enterprise client is given the long timeout it needs automatically.
 
 Wire the inspection hook through DI to pipe events into `ILogger<AudD>` or your metrics layer:
 
@@ -271,22 +260,24 @@ var audd = new AudD.AudD(
     onEvent:      evt => Console.WriteLine($"{evt.Kind} {evt.Method} {evt.HttpStatus}"));
 ```
 
-`httpClient:` carries every call except `RecognizeEnterpriseAsync`. Enterprise calls use `enterpriseHttpClient:` when you pass one, and a client the SDK creates otherwise. To send them through the same proxy or mTLS setup, pass `enterpriseHttpClient:` a second `HttpClient` with the same handler settings and `Timeout = Timeout.InfiniteTimeSpan`; the SDK applies the 1-hour enterprise deadline itself.
+`httpClient:` carries every call except `RecognizeEnterpriseAsync`. Enterprise calls use `enterpriseHttpClient:` when you pass one, and a client the SDK creates otherwise. To send them through the same proxy or mTLS setup, pass `enterpriseHttpClient:` a second `HttpClient` with the same handler settings and `Timeout = Timeout.InfiniteTimeSpan`; the SDK applies the 1-hour enterprise deadline itself. For [airplay reports](#past-plays-and-airplay-reports), give your `httpClient:` a `Timeout` of at least 150 seconds: the default in .NET is 100.
 
 `AudD` implements `IDisposable` and `IAsyncDisposable`; if you didn't pass your own `HttpClient`, dispose the client at app shutdown to release the underlying transport. A single instance is safe to share across threads and ASP.NET Core requests — construct it once, reuse it.
 
-**Timeouts.** Each attempt can take up to 60 s on the standard endpoints and up to 1 hour on the enterprise endpoint, the upload included. Override per call with the `timeout:` parameter or by passing a `CancellationToken`. With `AddAudD`, .NET also ends each request after 100 s, unless you change this limit [as shown above](#aspnet-core--worker-di).
+**Timeouts.** Each attempt can take up to 60 s on the standard endpoints (90 s for [past plays](#past-plays-and-airplay-reports), 150 s for airplay reports) and up to 1 hour on the enterprise endpoint, the upload included. Override per call with the `timeout:` parameter or by passing a `CancellationToken`.
+
+**Deprecation warnings.** When a request uses a deprecated parameter, it still gets its result, and the SDK logs a warning. Pass `logger:` to see it (with `AddAudD`, it goes to your application's log). Without a logger, it's written with `Trace.TraceWarning`, which shows it in the debugger's output.
 
 **Retries.** Calls are classified by cost and retried accordingly:
 
 | Class | Endpoints | Retried on |
 |---|---|---|
-| `Recognition` | `RecognizeAsync`, `RecognizeEnterpriseAsync`, `Advanced.*` | transport failures (`HttpRequestException`) and 5xx responses |
-| `Read` | `Streams.ListAsync`, `Streams.GetCallbackUrlAsync`, longpoll | transport failures and timeouts, plus 408, 429, and 5xx |
-| `Mutating` | `Streams.SetCallbackUrlAsync`, `Streams.AddAsync`, `Streams.DeleteAsync` | transport failures only — never 5xx (the change may already have been applied) |
+| `Recognition` | `RecognizeAsync`, `RecognizeEnterpriseAsync`, `Advanced.*` | failures to connect (DNS, TCP, TLS) and 5xx responses |
+| `Read` | `Streams.ListAsync`, `Streams.GetCallbackUrlAsync`, past plays, airplay reports, longpoll | transport failures and timeouts, plus 408, 429, and 5xx |
+| `Mutating` | `Streams.SetCallbackUrlAsync`, `Streams.AddAsync`, `Streams.DeleteAsync` | failures to connect only — never 5xx (the change may already have been applied) |
 | — | `CustomCatalog.AddAsync` | never retried automatically — check the error before sending it again |
 
-A recognition call that times out is surfaced rather than retried: the server may already have the audio. A connection can also break after the audio was sent, and a 5xx answer comes after the upload, so a retry can send the audio again. Pass `maxRetries: 1` to send every call once.
+A recognition call that times out, or whose connection breaks after the audio was sent, is surfaced rather than retried: the server may already have the audio. A 5xx answer comes after the upload, so each retry sends the audio again. Pass `maxRetries: 1` to send every call once.
 
 **Inspection hook.** Pass `onEvent:` (constructor) or `WithOnEvent(...)` (DI) to receive an `AudDEvent` for every request / response / exception — useful for metrics, tracing, or dropping a `RequestId` into your logs. Events never carry the api_token or request bytes; exceptions thrown from the hook are swallowed so observability can't break the request path.
 
@@ -302,7 +293,7 @@ No reflection-based serialization, no trim warnings.
 
 ## Streams
 
-Real-time recognition off radio streams, broadcast feeds, and any other long-running URL. Configure once, then either receive callbacks on your server or poll for events.
+Real-time recognition off radio streams, broadcast feeds, and any other long-running URL. Configure once, then receive callbacks on your server, poll for events, or [read the plays later](#past-plays-and-airplay-reports).
 
 ```csharp
 await audd.Streams.SetCallbackUrlAsync("https://your.server/audd-callback");
@@ -344,7 +335,7 @@ Answer `200 OK` to every POST on the callback path, and log a body you can't rea
 
 A match is one play of a song. `Song` is the top match; `Alternatives` can have other candidates for the same play, sometimes with a different artist or title.
 
-`HandleCallbackAsync` reads from any `Stream`. If you already have the bytes (queue consumer, replay tool), use `AudDHelpers.ParseCallback(bodyText)` or `AudDHelpers.HandleCallback(bytes)`.
+`HandleCallbackAsync` reads from any `Stream`, but at most 1 MiB: for a larger body, it throws an `AudDSerializationException`. If you already have the bytes (queue consumer, replay tool), use `AudDHelpers.ParseCallback(bodyText)` or `AudDHelpers.HandleCallback(bytes)`.
 
 ### Receiving events without a callback URL (longpoll)
 
@@ -391,6 +382,42 @@ await foreach (var error in poll.Errors)
     Console.Error.WriteLine($"longpoll stopped: {error.Message}");
 }
 ```
+
+### Past plays and airplay reports
+
+AudD stores the plays of your streams for 13 months, so you can also read them later, without a server of your own. `PlaysAsync` goes through all the plays in a time range:
+
+```csharp
+var start = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
+var end = start.AddDays(7);
+
+await foreach (var play in audd.Streams.PlaysAsync(42, fromTime: start, toTime: end))
+{
+    Console.WriteLine($"{play.Timestamp} {play.Song.Artist} — {play.Song.Title}");
+}
+```
+
+A play has everything that a match from a callback has, and also a `PlayId` and a `StartTime`. Leave out the stream's ID to get the plays of all your streams, or pass a list of IDs. Without times, you get the last 24 hours. `PlaysPageAsync` returns a single page with a `NextCursor`, for example for a web page with a "Next" button.
+
+`ReportAsync` counts the plays of each song:
+
+```csharp
+foreach (var row in await audd.Streams.ReportAsync(start, end, groupBy: "song"))
+{
+    Console.WriteLine($"{row.Plays} {row.Artist} — {row.Title}");
+}
+```
+
+Without `groupBy`, there's a row for each stream, song and day. The days are in UTC, or in the time zone that you set as `timeZone`, for example `Europe/Berlin`. If you set one, let the report begin and end at midnight there, too: otherwise, the first and the last day aren't complete.
+
+`ReportFileAsync` gets the report as a CSV or Excel file:
+
+```csharp
+var file = await audd.Streams.ReportFileAsync(start, end, format: "xlsx");
+await File.WriteAllBytesAsync(file.FileName, file.Content);
+```
+
+A report can cover up to 92 days, and `PlaysAsync` any number of days. The first stored plays are from December 19, 2026, and plays are stored only while your account has a callback URL (`https://audd.tech/empty/` is enough). The [docs](https://docs.audd.io/streams#past-plays-and-airplay-reports) have all the fields.
 
 ## Custom catalog (advanced)
 
