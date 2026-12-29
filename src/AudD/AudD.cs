@@ -303,7 +303,7 @@ public sealed class AudD : IDisposable, IAsyncDisposable
         }
 
         // Never throw on a wrong-typed field in a successful result — degrade
-        // per-field (a bad field reads as null/0/absent).
+        // per-field (a bad field reads as absent).
         var parsed = TolerantParser.ParseObject(
             result,
             AudDJsonContext.Default.RecognitionResult,

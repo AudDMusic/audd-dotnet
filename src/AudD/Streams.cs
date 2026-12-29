@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using AudD.Internal;
 using Microsoft.Extensions.Logging;
@@ -6,7 +7,7 @@ namespace AudD;
 
 /// <summary>
 /// Streams namespace — set callback URL, manage real-time stream recognition,
-/// and longpoll for events.
+/// longpoll for events, and read stored plays and airplay reports.
 /// </summary>
 public sealed class Streams
 {
@@ -166,6 +167,239 @@ public sealed class Streams
     }
 
     /// <summary>
+    /// All the plays of your streams in a time range, one after another. The pages are requested while you
+    /// read the plays.
+    ///
+    /// <para>AudD stores the plays of all streams for 13 months, if the account has a callback URL (the first
+    /// ones are from December 19, 2026).</para>
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// var day = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
+    /// await foreach (var play in audd.Streams.PlaysAsync(7, fromTime: day, toTime: day.AddDays(1)))
+    /// {
+    ///     Console.WriteLine($"{play.Timestamp} {play.Song.Artist} — {play.Song.Title}");
+    /// }
+    /// </code>
+    /// </example>
+    /// <param name="radioIds">The IDs of the streams. All of your streams by default, also the ones you've deleted.</param>
+    /// <param name="fromTime">
+    /// Plays that started at this time or later: a <see cref="DateTimeOffset"/>, a <see cref="DateTime"/> that is
+    /// UTC or local, or seconds since 1970. 24 hours before <paramref name="toTime"/> by default. The range can
+    /// be of any length.
+    /// </param>
+    /// <param name="toTime">Plays that started before this time. Now by default.</param>
+    /// <param name="order"><c>"asc"</c> for the oldest plays first, <c>"desc"</c> for the newest.</param>
+    /// <param name="pageSize">
+    /// How many plays each request asks for, up to 1000. A larger number is faster, but if your callbacks have
+    /// data from Apple Music or Spotify, 1000 plays can be 12 MB.
+    /// </param>
+    /// <param name="extraParameters">
+    /// Additional form fields the typed params don't cover. Typed params
+    /// (<c>radio_id</c>, <c>from_time</c>, <c>to_time</c>, <c>order</c>, <c>limit</c>) win on collision.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public IAsyncEnumerable<StreamPlay> PlaysAsync(
+        IEnumerable<long>? radioIds = null,
+        UnixTime? fromTime = null,
+        UnixTime? toTime = null,
+        string order = "asc",
+        int pageSize = 100,
+        IDictionary<string, string>? extraParameters = null,
+        CancellationToken cancellationToken = default)
+        => ReadPlaysAsync(
+            StreamHistory.PlaysRequests(radioIds, fromTime, toTime, order, pageSize, extraParameters, Clock()),
+            cancellationToken);
+
+    /// <inheritdoc cref="PlaysAsync(IEnumerable{long}, UnixTime?, UnixTime?, string, int, IDictionary{string, string}, CancellationToken)"/>
+    public IAsyncEnumerable<StreamPlay> PlaysAsync(
+        long radioId,
+        UnixTime? fromTime = null,
+        UnixTime? toTime = null,
+        string order = "asc",
+        int pageSize = 100,
+        IDictionary<string, string>? extraParameters = null,
+        CancellationToken cancellationToken = default)
+        => PlaysAsync(new[] { radioId }, fromTime, toTime, order, pageSize, extraParameters, cancellationToken);
+
+    private async IAsyncEnumerable<StreamPlay> ReadPlaysAsync(
+        List<Dictionary<string, string>> requests,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        foreach (var first in requests)
+        {
+            var request = first;
+            while (request is not null)
+            {
+                var page = await RequestPageAsync(request, cancellationToken).ConfigureAwait(false);
+                foreach (var play in page.Plays) yield return play;
+                request = page.NextCursor is null ? null : StreamHistory.NextPage(first, page.NextCursor);
+            }
+        }
+    }
+
+    /// <summary>
+    /// One page of the plays of your streams. <see cref="PlaysAsync(IEnumerable{long}, UnixTime?, UnixTime?, string, int, IDictionary{string, string}, CancellationToken)"/>
+    /// gets all the pages.
+    /// </summary>
+    /// <param name="radioIds">The IDs of the streams. All of your streams by default, also the ones you've deleted.</param>
+    /// <param name="fromTime">
+    /// Plays that started at this time or later: a <see cref="DateTimeOffset"/>, a <see cref="DateTime"/> that is
+    /// UTC or local, or seconds since 1970. 24 hours before <paramref name="toTime"/> by default. The range can
+    /// be up to 92 days long here.
+    /// </param>
+    /// <param name="toTime">Plays that started before this time. Now by default.</param>
+    /// <param name="order"><c>"asc"</c> for the oldest plays first (default), <c>"desc"</c> for the newest.</param>
+    /// <param name="limit">How many plays you want on the page, up to 1000 (100 by default).</param>
+    /// <param name="cursor">
+    /// The <see cref="StreamPlaysPage.NextCursor"/> of the page before. It holds the streams, the times and the
+    /// order, so you can leave them out then.
+    /// </param>
+    /// <param name="extraParameters">
+    /// Additional form fields the typed params don't cover. Typed params
+    /// (<c>radio_id</c>, <c>from_time</c>, <c>to_time</c>, <c>order</c>, <c>limit</c>, <c>cursor</c>) win on collision.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public Task<StreamPlaysPage> PlaysPageAsync(
+        IEnumerable<long>? radioIds = null,
+        UnixTime? fromTime = null,
+        UnixTime? toTime = null,
+        string? order = null,
+        int? limit = null,
+        string? cursor = null,
+        IDictionary<string, string>? extraParameters = null,
+        CancellationToken cancellationToken = default)
+        => RequestPageAsync(
+            StreamHistory.PlaysFields(radioIds, fromTime, toTime, order, limit, cursor, extraParameters),
+            cancellationToken);
+
+    /// <inheritdoc cref="PlaysPageAsync(IEnumerable{long}, UnixTime?, UnixTime?, string, int?, string, IDictionary{string, string}, CancellationToken)"/>
+    public Task<StreamPlaysPage> PlaysPageAsync(
+        long radioId,
+        UnixTime? fromTime = null,
+        UnixTime? toTime = null,
+        string? order = null,
+        int? limit = null,
+        string? cursor = null,
+        IDictionary<string, string>? extraParameters = null,
+        CancellationToken cancellationToken = default)
+        => PlaysPageAsync(new[] { radioId }, fromTime, toTime, order, limit, cursor, extraParameters, cancellationToken);
+
+    private Task<StreamPlaysPage> RequestPageAsync(Dictionary<string, string> fields, CancellationToken cancellationToken)
+        => PostAsync("getStreamPlays", fields, ReadPolicy(),
+            resp => StreamHistory.ReadPage(ResponseDecoder.DecodeOrThrow(resp, _logger)), cancellationToken, PlaysTimeout);
+
+    /// <summary>
+    /// How often each song was played, as rows. A large report can take 2 minutes: an injected
+    /// <see cref="HttpClient"/>'s own <see cref="HttpClient.Timeout"/> (100 seconds by default) must be longer.
+    /// </summary>
+    /// <param name="fromTime">
+    /// Plays that started at this time or later: a <see cref="DateTimeOffset"/>, a <see cref="DateTime"/> that is
+    /// UTC or local, or seconds since 1970.
+    /// </param>
+    /// <param name="toTime">Plays that started before this time. The range can be up to 92 days long.</param>
+    /// <param name="radioIds">The IDs of the streams. All of your streams by default, also the ones you've deleted.</param>
+    /// <param name="groupBy">
+    /// <c>"stream,song,day"</c> (default), <c>"stream,song"</c>, <c>"song,day"</c>, or <c>"song"</c>.
+    /// </param>
+    /// <param name="timeZone">The time zone for the days, for example <c>"Europe/Berlin"</c>. <c>"UTC"</c> by default.</param>
+    /// <param name="extraParameters">
+    /// Additional form fields the typed params don't cover. Typed params
+    /// (<c>from_time</c>, <c>to_time</c>, <c>radio_id</c>, <c>group_by</c>, <c>timezone</c>) win on collision.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public Task<IReadOnlyList<StreamReportRow>> ReportAsync(
+        UnixTime fromTime,
+        UnixTime toTime,
+        IEnumerable<long>? radioIds = null,
+        string? groupBy = null,
+        string? timeZone = null,
+        IDictionary<string, string>? extraParameters = null,
+        CancellationToken cancellationToken = default)
+        => PostAsync(
+            "getStreamReport",
+            StreamHistory.ReportFields(fromTime, toTime, radioIds, groupBy, timeZone, null, extraParameters),
+            ReadPolicy(),
+            resp => StreamHistory.ReadRows(ResponseDecoder.DecodeOrThrow(resp, _logger)),
+            cancellationToken,
+            ReportTimeout);
+
+    /// <inheritdoc cref="ReportAsync(UnixTime, UnixTime, IEnumerable{long}, string, string, IDictionary{string, string}, CancellationToken)"/>
+    public Task<IReadOnlyList<StreamReportRow>> ReportAsync(
+        UnixTime fromTime,
+        UnixTime toTime,
+        long radioId,
+        string? groupBy = null,
+        string? timeZone = null,
+        IDictionary<string, string>? extraParameters = null,
+        CancellationToken cancellationToken = default)
+        => ReportAsync(fromTime, toTime, new[] { radioId }, groupBy, timeZone, extraParameters, cancellationToken);
+
+    /// <summary>
+    /// The report of <see cref="ReportAsync(UnixTime, UnixTime, IEnumerable{long}, string, string, IDictionary{string, string}, CancellationToken)"/>
+    /// as a CSV or Excel file. A large report can take 2 minutes: an injected <see cref="HttpClient"/>'s own
+    /// <see cref="HttpClient.Timeout"/> (100 seconds by default) must be longer.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// var file = await audd.Streams.ReportFileAsync(start, end, format: "xlsx");
+    /// await File.WriteAllBytesAsync(file.FileName, file.Content);
+    /// </code>
+    /// </example>
+    /// <param name="fromTime">
+    /// Plays that started at this time or later: a <see cref="DateTimeOffset"/>, a <see cref="DateTime"/> that is
+    /// UTC or local, or seconds since 1970.
+    /// </param>
+    /// <param name="toTime">Plays that started before this time. The range can be up to 92 days long.</param>
+    /// <param name="format"><c>"csv"</c> or <c>"xlsx"</c>.</param>
+    /// <param name="radioIds">The IDs of the streams. All of your streams by default, also the ones you've deleted.</param>
+    /// <param name="groupBy">
+    /// <c>"stream,song,day"</c> (default), <c>"stream,song"</c>, <c>"song,day"</c>, or <c>"song"</c>.
+    /// </param>
+    /// <param name="timeZone">The time zone for the days, for example <c>"Europe/Berlin"</c>. <c>"UTC"</c> by default.</param>
+    /// <param name="extraParameters">
+    /// Additional form fields the typed params don't cover. Typed params
+    /// (<c>from_time</c>, <c>to_time</c>, <c>format</c>, <c>radio_id</c>, <c>group_by</c>, <c>timezone</c>) win on collision.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public Task<StreamReportFile> ReportFileAsync(
+        UnixTime fromTime,
+        UnixTime toTime,
+        string format,
+        IEnumerable<long>? radioIds = null,
+        string? groupBy = null,
+        string? timeZone = null,
+        IDictionary<string, string>? extraParameters = null,
+        CancellationToken cancellationToken = default)
+        => PostAsync(
+            "getStreamReport",
+            StreamHistory.ReportFields(fromTime, toTime, radioIds, groupBy, timeZone, format, extraParameters),
+            ReadPolicy(),
+            resp => StreamHistory.ReadFile(resp, format, _logger),
+            cancellationToken,
+            ReportTimeout,
+            acceptFile: true);
+
+    /// <inheritdoc cref="ReportFileAsync(UnixTime, UnixTime, string, IEnumerable{long}, string, string, IDictionary{string, string}, CancellationToken)"/>
+    public Task<StreamReportFile> ReportFileAsync(
+        UnixTime fromTime,
+        UnixTime toTime,
+        string format,
+        long radioId,
+        string? groupBy = null,
+        string? timeZone = null,
+        IDictionary<string, string>? extraParameters = null,
+        CancellationToken cancellationToken = default)
+        => ReportFileAsync(fromTime, toTime, format, new[] { radioId }, groupBy, timeZone, extraParameters, cancellationToken);
+
+    // The API gives up after 1 minute for plays, and after 2 minutes for a report. (Settable for tests.)
+    internal TimeSpan PlaysTimeout { get; set; } = TimeSpan.FromSeconds(90);
+    internal TimeSpan ReportTimeout { get; set; } = TimeSpan.FromSeconds(150);
+
+    /// <summary>The present time, where a long range without an end is split (settable for tests).</summary>
+    internal Func<DateTimeOffset> Clock { get; set; } = () => DateTimeOffset.UtcNow;
+
+    /// <summary>
     /// Start a long-poll subscription. Returns a <see cref="LongpollPoll"/> handle
     /// whose <see cref="LongpollPoll.Matches"/> / <see cref="LongpollPoll.Notifications"/> /
     /// <see cref="LongpollPoll.Errors"/> streams are filled by a background fetch loop.
@@ -322,11 +556,21 @@ public sealed class Streams
     public Task<CallbackEvent> HandleCallbackAsync(System.IO.Stream bodyStream, CancellationToken cancellationToken = default)
         => AudDHelpers.HandleCallbackAsync(bodyStream, cancellationToken);
 
-    private async Task<JsonElement> PostAsync(
+    private Task<JsonElement> PostAsync(
         string method,
         IDictionary<string, string>? data,
         RetryPolicy policy,
         CancellationToken cancellationToken)
+        => PostAsync(method, data, policy, resp => ResponseDecoder.DecodeOrThrow(resp, _logger), cancellationToken);
+
+    private async Task<T> PostAsync<T>(
+        string method,
+        IDictionary<string, string>? data,
+        RetryPolicy policy,
+        Func<HttpResponseEnvelope, T> read,
+        CancellationToken cancellationToken,
+        TimeSpan? requestTimeout = null,
+        bool acceptFile = false)
     {
         var url = $"{AudD.ApiBase}/{method}/";
         var startedAt = DateTime.UtcNow;
@@ -343,12 +587,14 @@ public sealed class Streams
                         return form;
                     },
                     data,
-                    ct),
+                    ct,
+                    requestTimeout,
+                    acceptFile),
                 policy,
                 cancellationToken).ConfigureAwait(false);
-            var body = ResponseDecoder.DecodeOrThrow(resp, _logger);
+            var result = read(resp);
             _events.EmitResponse(method, url, resp.RequestId, resp.HttpStatus, DateTime.UtcNow - startedAt);
-            return body;
+            return result;
         }
         catch (HttpRequestException exc)
         {

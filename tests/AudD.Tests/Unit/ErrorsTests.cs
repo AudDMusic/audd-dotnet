@@ -17,10 +17,12 @@ public class ErrorsTests
         Assert.IsType<AudDSubscriptionException>(AudDErrorMap.FactoryFor(905)(905, "x", 200, null, null, null, null, default));
         Assert.IsType<AudDInvalidRequestException>(AudDErrorMap.FactoryFor(50)(50, "x", 200, null, null, null, null, default));
         Assert.IsType<AudDInvalidRequestException>(AudDErrorMap.FactoryFor(51)(51, "x", 200, null, null, null, null, default));
+        Assert.IsType<AudDInvalidRequestException>(AudDErrorMap.FactoryFor(612)(612, "x", 200, null, null, null, null, default));
         Assert.IsType<AudDInvalidAudioException>(AudDErrorMap.FactoryFor(300)(300, "x", 200, null, null, null, null, default));
         Assert.IsType<AudDInvalidAudioException>(AudDErrorMap.FactoryFor(400)(400, "x", 200, null, null, null, null, default));
         Assert.IsType<AudDInvalidAudioException>(AudDErrorMap.FactoryFor(500)(500, "x", 200, null, null, null, null, default));
         Assert.IsType<AudDRateLimitException>(AudDErrorMap.FactoryFor(611)(611, "x", 200, null, null, null, null, default));
+        Assert.IsType<AudDRateLimitException>(AudDErrorMap.FactoryFor(613)(613, "x", 200, null, null, null, null, default));
         Assert.IsType<AudDStreamLimitException>(AudDErrorMap.FactoryFor(610)(610, "x", 200, null, null, null, null, default));
         Assert.IsType<AudDNotReleasedException>(AudDErrorMap.FactoryFor(907)(907, "x", 200, null, null, null, null, default));
         Assert.IsType<AudDBlockedException>(AudDErrorMap.FactoryFor(19)(19, "x", 200, null, null, null, null, default));

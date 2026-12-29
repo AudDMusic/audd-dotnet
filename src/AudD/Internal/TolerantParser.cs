@@ -9,8 +9,8 @@ namespace AudD.Internal;
 /// never fail to surface because one field arrived with the wrong JSON type: the
 /// parser coerces a wrong-typed scalar to its target shape when the value is
 /// convertible (e.g. <c>"85"</c> → <c>85</c>, <c>123</c> → <c>"123"</c>), and only
-/// degrades the field to null when it is genuinely not convertible — rather than
-/// throwing the whole object away.
+/// drops the field, as if it were missing, when it is genuinely not convertible —
+/// rather than throwing the whole object away.
 ///
 /// <para>Strategy: try the strict source-generated deserialize first (the common
 /// path, zero overhead). Only when that throws do we sanitize — rebuild the object,
@@ -171,7 +171,7 @@ internal static class TolerantParser
                 w.WritePropertyName(prop.Name);
                 coerced(w);
             }
-            // else: drop the un-coercible known field (reads as null/absent).
+            // else: drop the un-coercible known field (reads as absent).
         }
         w.WriteEndObject();
     }

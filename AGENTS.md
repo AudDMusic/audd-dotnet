@@ -7,10 +7,10 @@ This repository is the official .NET SDK for the AudD music recognition API, pub
 - `AudD.sln`: the solution
 - `src/AudD/AudD.cs`: the client class `AudD.AudD` (`RecognizeAsync`, `RecognizeEnterpriseAsync`, namespaces)
 - `src/AudD/Models/`: response records; `src/AudD/Errors/`: `AudDException`, `AudDApiException` and their subclasses
-- `src/AudD/Streams.cs`, `LongpollConsumer.cs`, `LongpollPoll.cs`: streams and longpoll
+- `src/AudD/Streams.cs`, `LongpollConsumer.cs`, `LongpollPoll.cs`: streams and longpoll; `UnixTime.cs`: a time for the plays and reports of streams
 - `src/AudD/CustomCatalog.cs`, `Advanced.cs`, `Helpers.cs`, `Events.cs`: custom catalog, the `advanced` namespace, helpers, `AudDEvent`
 - `src/AudD/DependencyInjection/`: `AddAudD` for `IServiceCollection`
-- `src/AudD/Internal/`: transport, JSON (source-generated `AudDJsonContext`), retries
+- `src/AudD/Internal/`: transport, JSON (source-generated `AudDJsonContext`), retries; `StreamHistory.cs`: stored plays and airplay reports
 - `src/AudD/Version.cs`: `AudDVersion.Version`; `src/AudD/AudD.csproj`: package metadata and `<Version>`
 - `tests/AudD.Tests/Unit/`: xUnit tests; HTTP goes to a local WireMock server or a stub `HttpMessageHandler`
 - `tests/AudD.Tests/ContractTests.cs`: response parsing checked against fixtures from AudDMusic/audd-openapi (`Category=Contract`)
@@ -47,7 +47,8 @@ AUDD_OPENAPI_FIXTURES=../audd-openapi/fixtures dotnet test --filter 'Category=Co
 
 ## Conventions a change must keep
 
-- Parsing never throws on a missing or wrong-typed field: a convertible value is coerced, anything else degrades to `null` and the rest of the result survives. Exceptions come only from `status: error` responses, undecodable JSON, transport failures and invalid caller input. `ResponseHardeningTests.cs` and `CoercionTests.cs` cover this; extend them when you add a field.
+- Parsing never throws on a missing or wrong-typed field: a convertible value is coerced, anything else degrades to `null` (or to an empty string or list, if the property can't be `null`) and the rest of the result survives. Exceptions come only from `status: error` responses, undecodable JSON, transport failures and invalid caller input. `ResponseHardeningTests.cs` and `CoercionTests.cs` cover this; extend them when you add a field.
+- A model property that can't be `null` needs a field of its own that turns `null` into an empty value, as `RecognitionResult.Timecode` has: the generated JSON code sets an `init` property to `null` when the response doesn't have it, whatever its initial value is. `ModelNullabilityTests.cs` checks all models.
 - `RecognizeAsync` returns `null` when the request succeeded and no song matched. That is not an error.
 - Type names use `AudD` casing (`AudD`, `AudDException`, `AudDEvent`), never `Audd`.
 - The library builds with `TreatWarningsAsErrors`, nullable reference types on, and is AOT- and trim-compatible on net8.0: serialize through `AudDJsonContext`, not reflection, so the AOT job keeps passing.

@@ -168,8 +168,12 @@ public sealed record MusicBrainzEntry
 /// </summary>
 public sealed record RecognitionResult
 {
+    // The generated JSON code sets every init property: to null if the answer doesn't have it. So each property
+    // that can't be null has a field that turns null into an empty value, here and in the records below.
+    private readonly string _timecode = "";
+
     /// <summary>Always present on a match (e.g. "00:56").</summary>
-    [JsonPropertyName("timecode")] public string Timecode { get; init; } = "";
+    [JsonPropertyName("timecode")] public string Timecode { get => _timecode; init => _timecode = value ?? ""; }
 
     /// <summary>Set for custom-catalog matches.</summary>
     [JsonPropertyName("audio_id")] public long? AudioId { get; init; }
@@ -325,13 +329,15 @@ public sealed record RecognitionResult
 /// <summary>One match from the enterprise endpoint.</summary>
 public sealed record EnterpriseMatch
 {
+    private readonly string _timecode = "";
+
     /// <summary>
     /// Match score, when the server reported one. The enterprise endpoint
     /// legitimately omits <c>score</c> (along with <c>isrc</c>/<c>upc</c>/<c>label</c>)
     /// on some matches, so this is <c>null</c> rather than <c>0</c> when absent.
     /// </summary>
     [JsonPropertyName("score")] public int? Score { get; init; }
-    [JsonPropertyName("timecode")] public string Timecode { get; init; } = "";
+    [JsonPropertyName("timecode")] public string Timecode { get => _timecode; init => _timecode = value ?? ""; }
 
     /// <summary>Set for custom-catalog matches: the ID you assigned when adding the song.</summary>
     [JsonPropertyName("audio_id")] public long? AudioId { get; init; }
@@ -413,7 +419,9 @@ public sealed record EnterpriseMatch
 /// <summary>One chunk in an enterprise response.</summary>
 public sealed record EnterpriseChunkResult
 {
-    [JsonPropertyName("songs")] public IReadOnlyList<EnterpriseMatch> Songs { get; init; } = Array.Empty<EnterpriseMatch>();
+    private readonly IReadOnlyList<EnterpriseMatch> _songs = Array.Empty<EnterpriseMatch>();
+
+    [JsonPropertyName("songs")] public IReadOnlyList<EnterpriseMatch> Songs { get => _songs; init => _songs = value ?? Array.Empty<EnterpriseMatch>(); }
     [JsonPropertyName("offset")] public string? Offset { get; init; }
 
     [JsonExtensionData]
@@ -423,9 +431,11 @@ public sealed record EnterpriseChunkResult
 /// <summary>One stream from <c>streams.list()</c>.</summary>
 public sealed record Stream
 {
+    private readonly string _url = "";
+
     /// <summary>The radio_id for this stream, when present.</summary>
     [JsonPropertyName("radio_id")] public long? RadioId { get; init; }
-    [JsonPropertyName("url")] public string Url { get; init; } = "";
+    [JsonPropertyName("url")] public string Url { get => _url; init => _url = value ?? ""; }
 
     /// <summary>Whether the stream is running, when the server reported the flag.</summary>
     [JsonPropertyName("stream_running")] public bool? StreamRunning { get; init; }
@@ -441,10 +451,13 @@ public sealed record Stream
 /// </summary>
 public sealed record StreamCallbackSong
 {
+    private readonly string _artist = "";
+    private readonly string _title = "";
+
     /// <summary>Set when the song is from your own catalog: the ID you passed to <c>CustomCatalog.AddAsync</c>.</summary>
     [JsonPropertyName("audio_id")] public long? AudioId { get; init; }
-    [JsonPropertyName("artist")] public string Artist { get; init; } = "";
-    [JsonPropertyName("title")] public string Title { get; init; } = "";
+    [JsonPropertyName("artist")] public string Artist { get => _artist; init => _artist = value ?? ""; }
+    [JsonPropertyName("title")] public string Title { get => _title; init => _title = value ?? ""; }
 
     /// <summary>Match score, when the server reported one; <c>null</c> when absent.</summary>
     [JsonPropertyName("score")] public int? Score { get; init; }
@@ -508,13 +521,116 @@ public sealed record StreamCallbackMatch
     public JsonElement RawResponse { get; init; }
 }
 
+/// <summary>
+/// One stored play of a song on a stream: what the callback for it had, plus an ID and a start time.
+/// You can pass a play to a method that takes a <see cref="StreamCallbackMatch"/>.
+/// </summary>
+public sealed record StreamPlay
+{
+    /// <summary>The ID of the play. It's the same in every request, so you can use it as a key.</summary>
+    public string PlayId { get; init; } = "";
+
+    /// <summary>When the play started, in seconds since 1970. <see cref="Timestamp"/> has the same time as text.</summary>
+    public long? StartTime { get; init; }
+
+    /// <summary>The radio_id of the stream.</summary>
+    public long? RadioId { get; init; }
+
+    /// <summary>When the play started, in UTC (e.g. <c>"2026-12-20 10:31:43"</c>).</summary>
+    public string? Timestamp { get; init; }
+
+    /// <summary>Play length in seconds. <c>null</c> for streams that you added with <c>callbacks: "before"</c>.</summary>
+    public long? PlayLength { get; init; }
+
+    /// <summary>The top match. For a play without a song, it's a song without any values.</summary>
+    public StreamCallbackSong Song { get; init; } = new();
+
+    /// <inheritdoc cref="StreamCallbackMatch.Alternatives"/>
+    public IReadOnlyList<StreamCallbackSong> Alternatives { get; init; } = Array.Empty<StreamCallbackSong>();
+
+    /// <summary>Forward-compat: any unknown fields of the play.</summary>
+    public IReadOnlyDictionary<string, JsonElement> Extras { get; init; } = new Dictionary<string, JsonElement>();
+
+    /// <summary>The play as the API returned it.</summary>
+    [JsonIgnore]
+    public JsonElement RawResponse { get; init; }
+
+    /// <summary>The play as a match from a callback.</summary>
+    public static implicit operator StreamCallbackMatch(StreamPlay play) => new()
+    {
+        RadioId = play.RadioId,
+        Timestamp = play.Timestamp,
+        PlayLength = play.PlayLength,
+        Song = play.Song,
+        Alternatives = play.Alternatives,
+        Extras = play.Extras,
+        RawResponse = play.RawResponse,
+    };
+}
+
+/// <summary>One page of stored plays.</summary>
+public sealed record StreamPlaysPage
+{
+    /// <summary>The plays on this page. A page without plays isn't always the last one: look at <see cref="NextCursor"/>.</summary>
+    public IReadOnlyList<StreamPlay> Plays { get; init; } = Array.Empty<StreamPlay>();
+
+    /// <summary>Pass it as <c>cursor</c> to get the next page. <c>null</c> on the last page.</summary>
+    public string? NextCursor { get; init; }
+
+    /// <summary>Forward-compat: any unknown fields of the page.</summary>
+    public IReadOnlyDictionary<string, JsonElement> Extras { get; init; } = new Dictionary<string, JsonElement>();
+}
+
+/// <summary>How often one song was played. Which fields are set depends on how the report is grouped.</summary>
+public sealed record StreamReportRow
+{
+    /// <summary>The radio_id of the stream, if the report is grouped by stream.</summary>
+    public long? RadioId { get; init; }
+
+    /// <summary>The day (<c>YYYY-MM-DD</c>) in the time zone of the report, if it's grouped by day.</summary>
+    public string? Date { get; init; }
+    public string Artist { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Album { get; init; } = "";
+    public string Label { get; init; } = "";
+    public string Isrc { get; init; } = "";
+    public string Upc { get; init; } = "";
+
+    /// <summary>Set when the song is from your own catalog: the ID you passed to <c>CustomCatalog.AddAsync</c>.</summary>
+    public long? AudioId { get; init; }
+
+    /// <summary>How many plays the song had.</summary>
+    public long Plays { get; init; }
+
+    /// <summary>
+    /// For how long the song was played in all of these plays together, in seconds. Plays without a length
+    /// count as 0, for example all plays of streams with <c>callbacks: "before"</c>.
+    /// </summary>
+    public long PlayLength { get; init; }
+
+    /// <summary>Forward-compat: any unknown fields of the row.</summary>
+    public IReadOnlyDictionary<string, JsonElement> Extras { get; init; } = new Dictionary<string, JsonElement>();
+}
+
+/// <summary>An airplay report as a CSV or Excel file.</summary>
+public sealed record StreamReportFile
+{
+    /// <summary>The bytes of the file.</summary>
+    public byte[] Content { get; init; } = Array.Empty<byte>();
+
+    /// <summary>A name for the file without a folder, for example <c>audd-airplay-20261201-20261231.csv</c>.</summary>
+    public string FileName { get; init; } = "";
+}
+
 /// <summary>Notification variant of a streams callback POST body.</summary>
 public sealed record StreamCallbackNotification
 {
+    private readonly string _notificationMessage = "";
+
     [JsonPropertyName("radio_id")] public long? RadioId { get; init; }
     [JsonPropertyName("stream_running")] public bool? StreamRunning { get; init; }
     [JsonPropertyName("notification_code")] public int? NotificationCode { get; init; }
-    [JsonPropertyName("notification_message")] public string NotificationMessage { get; init; } = "";
+    [JsonPropertyName("notification_message")] public string NotificationMessage { get => _notificationMessage; init => _notificationMessage = value ?? ""; }
 
     /// <summary>The outer <c>time</c> field on the callback envelope.</summary>
     [JsonIgnore] public long? Time { get; init; }
@@ -558,8 +674,11 @@ public abstract record CallbackEvent
 /// <summary>One result from <c>advanced.find_lyrics</c>.</summary>
 public sealed record LyricsResult
 {
-    [JsonPropertyName("artist")] public string Artist { get; init; } = "";
-    [JsonPropertyName("title")] public string Title { get; init; } = "";
+    private readonly string _artist = "";
+    private readonly string _title = "";
+
+    [JsonPropertyName("artist")] public string Artist { get => _artist; init => _artist = value ?? ""; }
+    [JsonPropertyName("title")] public string Title { get => _title; init => _title = value ?? ""; }
     [JsonPropertyName("lyrics")] public string? Lyrics { get; init; }
     [JsonPropertyName("song_id")] public long? SongId { get; init; }
     [JsonPropertyName("media")] public string? Media { get; init; }

@@ -9,6 +9,12 @@ internal sealed class HttpResponseEnvelope
     public int HttpStatus { get; init; }
     public string? RequestId { get; init; }
     public string RawText { get; init; } = "";
+
+    /// <summary>The bytes of a file, when the request accepts one and the server sent one. There's no text then.</summary>
+    public byte[]? File { get; init; }
+
+    /// <summary>The name of the file, as the server wrote it.</summary>
+    public string? FileName { get; init; }
 }
 
 /// <summary>
@@ -106,13 +112,14 @@ internal sealed class HttpTransport : IDisposable
         Func<IDictionary<string, string>, HttpContent> contentFactory,
         IDictionary<string, string>? extraFields,
         CancellationToken cancellationToken,
-        TimeSpan? requestTimeout = null)
+        TimeSpan? requestTimeout = null,
+        bool acceptFile = false)
     {
         var fields = extraFields is null ? new Dictionary<string, string>() : new Dictionary<string, string>(extraFields);
         fields["api_token"] = CurrentToken();
 
         using var content = contentFactory(fields);
-        return await SendAsync(HttpMethod.Post, url, content, cancellationToken, requestTimeout).ConfigureAwait(false);
+        return await SendAsync(HttpMethod.Post, url, content, cancellationToken, requestTimeout, acceptFile).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -135,7 +142,8 @@ internal sealed class HttpTransport : IDisposable
         string url,
         HttpContent? content,
         CancellationToken cancellationToken,
-        TimeSpan? requestTimeout)
+        TimeSpan? requestTimeout,
+        bool acceptFile = false)
     {
         // Enforce the effective per-request deadline (the caller's explicit
         // timeout when supplied, otherwise this transport's default) with a
@@ -154,7 +162,7 @@ internal sealed class HttpTransport : IDisposable
         }
         try
         {
-            return await SendCoreAsync(method, url, content, cancellationToken, effectiveToken).ConfigureAwait(false);
+            return await SendCoreAsync(method, url, content, acceptFile, cancellationToken, effectiveToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (timeoutCts is not null && timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -172,12 +180,37 @@ internal sealed class HttpTransport : IDisposable
         HttpMethod method,
         string url,
         HttpContent? content,
+        bool acceptFile,
         CancellationToken callerToken,
         CancellationToken effectiveToken)
     {
         var client = ResolveClient();
         using var req = new HttpRequestMessage(method, url) { Content = content };
         using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseContentRead, effectiveToken).ConfigureAwait(false);
+
+        string? requestId = null;
+        if (resp.Headers.TryGetValues("X-Request-Id", out var rids))
+        {
+            requestId = rids.FirstOrDefault();
+        }
+        else if (resp.Headers.TryGetValues("x-request-id", out var rids2))
+        {
+            requestId = rids2.FirstOrDefault();
+        }
+
+        // The API reports an error as JSON, and a web page comes from something between here and the API.
+        if (acceptFile && resp.IsSuccessStatusCode
+            && resp.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() is not (null or "application/json" or "text/html"))
+        {
+            return new HttpResponseEnvelope
+            {
+                HttpStatus = (int)resp.StatusCode,
+                RequestId = requestId,
+                File = await resp.Content.ReadAsByteArrayAsync(effectiveToken).ConfigureAwait(false),
+                FileName = resp.Content.Headers.ContentDisposition?.FileName,
+            };
+        }
+
         var raw = await resp.Content.ReadAsStringAsync(
 #if NET6_0_OR_GREATER
             effectiveToken
@@ -193,16 +226,6 @@ internal sealed class HttpTransport : IDisposable
         catch (JsonException)
         {
             body = null;
-        }
-
-        string? requestId = null;
-        if (resp.Headers.TryGetValues("X-Request-Id", out var rids))
-        {
-            requestId = rids.FirstOrDefault();
-        }
-        else if (resp.Headers.TryGetValues("x-request-id", out var rids2))
-        {
-            requestId = rids2.FirstOrDefault();
         }
 
         return new HttpResponseEnvelope

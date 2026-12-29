@@ -127,7 +127,7 @@ public sealed class AudDCustomCatalogAccessException : AudDSubscriptionException
         $"[Server message: {original}]";
 }
 
-/// <summary>50 / 51 / 600-602 / 700-702 / 906 — bad input from the caller.</summary>
+/// <summary>50 / 51 / 600-602 / 612 / 700-702 / 906 — bad input from the caller.</summary>
 public sealed class AudDInvalidRequestException : AudDApiException
 {
     /// <inheritdoc/>
@@ -151,7 +151,7 @@ public sealed class AudDInvalidAudioException : AudDApiException
     }
 }
 
-/// <summary>611 — per-stream daily rate limit (and HTTP 429).</summary>
+/// <summary>611 — per-stream daily rate limit (and HTTP 429). 613 — more than 10 test callbacks in a minute.</summary>
 public sealed class AudDRateLimitException : AudDApiException
 {
     /// <inheritdoc/>
@@ -233,7 +233,7 @@ public sealed class AudDConnectionException : AudDException
     }
 }
 
-/// <summary>2xx response with malformed JSON body.</summary>
+/// <summary>2xx response with malformed JSON body, or with something other than the report file you asked for.</summary>
 public sealed class AudDSerializationException : AudDException
 {
     /// <summary>Raw response body as text, when available.</summary>

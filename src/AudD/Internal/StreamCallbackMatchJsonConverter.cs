@@ -88,8 +88,8 @@ internal sealed class StreamCallbackMatchJsonConverter : JsonConverter<StreamCal
                                 continue;
                             // Coerce wrong-typed candidate fields (score:"85" → 85,
                             // artist:123 → "123") the same way the standard-endpoint
-                            // parser does, degrading only un-coercible fields to null —
-                            // rather than dropping the whole candidate.
+                            // parser does, dropping only un-coercible fields —
+                            // rather than the whole candidate.
                             var s = TolerantParser.ParseObject(
                                 doc.RootElement,
                                 AudDJsonContext.Default.StreamCallbackSong,

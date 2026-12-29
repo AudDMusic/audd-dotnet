@@ -10,7 +10,7 @@ namespace AudD.Internal;
 /// </summary>
 internal enum RetryClass
 {
-    /// <summary>Idempotent reads (streams.list, getCallbackUrl): retry on 408/429/5xx + any connection error.</summary>
+    /// <summary>Idempotent reads (streams.list, getCallbackUrl, stored plays, airplay reports): retry on 408/429/5xx + any connection error.</summary>
     Read,
 
     /// <summary>recognize/recognize_enterprise/find_lyrics: retry on pre-upload connection failures + 5xx.
