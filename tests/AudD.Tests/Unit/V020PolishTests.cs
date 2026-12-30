@@ -8,6 +8,8 @@ using Xunit;
 
 namespace AudD.Tests.Unit;
 
+// These tests change the environment variable of the whole process, so they can't run at the same time as others that need it.
+[Collection("AUDD_API_TOKEN")]
 public class V020PolishTests_FromEnvironment
 {
     [Fact]

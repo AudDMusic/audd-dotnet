@@ -106,6 +106,8 @@ public class V030PolishTests_SourceGenContext
     }
 }
 
+// These tests change the environment variable of the whole process, so they can't run at the same time as others that need it.
+[Collection("AUDD_API_TOKEN")]
 public class V030PolishTests_DependencyInjection
 {
     [Fact]
