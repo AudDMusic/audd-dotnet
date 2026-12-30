@@ -178,7 +178,7 @@ public class AudDClientHttpTests : IDisposable
         var ex = await Assert.ThrowsAsync<AudDCustomCatalogAccessException>(
             () => audd.CustomCatalog.AddAsync(123, new byte[] { 1, 2, 3 }));
         Assert.Equal("only paid", ex.OriginalServerMessage);
-        Assert.Contains("Adding songs to your custom catalog", ex.Message);
+        Assert.Contains("Using a custom catalog", ex.Message);
     }
 
     [Fact]

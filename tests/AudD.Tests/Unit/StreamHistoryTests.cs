@@ -473,7 +473,7 @@ public class StreamHistoryTests
         var api = new FakeApi(Page("null"), Page("null"), Page("null"));
         await ReadAll(api.Streams.PlaysAsync(fromTime: DateTime.UtcNow.AddDays(-90)));
         Assert.Single(api.Asked);
-        await ReadAll(api.Streams.PlaysAsync(fromTime: DateTime.UtcNow.AddDays(-92)));
+        await ReadAll(api.Streams.PlaysAsync(fromTime: DateTime.UtcNow.AddDays(-93)));
         Assert.Equal(3, api.Asked.Count);
     }
 
@@ -504,7 +504,7 @@ public class StreamHistoryTests
     [InlineData("file")]
     public async Task OtherMethods_LeaveALongRangeToTheApi(string method)
     {
-        var api = new FakeApi(Error(612, "From `from_time` to `to_time` can be at most 92 days."));
+        var api = new FakeApi(Error(612, "From `from_time` to `to_time` can be at most 93 days."));
         var refused = await Assert.ThrowsAsync<AudDInvalidRequestException>(
             () => Call(method, api.Streams, Start, Start.AddDays(400)));
         Assert.Equal(612, refused.ErrorCode);
@@ -683,7 +683,7 @@ public class StreamHistoryTests
         const string WebPage = "<html>Sign in to this network</html>";
         foreach (var (what, answer, expected) in new (string, Answer, Type)[]
         {
-            ("an error of the API", Error(612, "at most 92 days"), typeof(AudDInvalidRequestException)),
+            ("an error of the API", Error(612, "at most 93 days"), typeof(AudDInvalidRequestException)),
             ("an error with an HTTP status", Error(906, "wrong `timezone`", 400), typeof(AudDInvalidRequestException)),
             ("JSON without an error", Success(Rows), typeof(AudDSerializationException)),
             ("JSON in capitals", FileOf(Encoding.UTF8.GetBytes("{\"status\": \"success\"}"), "APPLICATION/JSON"), typeof(AudDSerializationException)),
@@ -748,7 +748,7 @@ public class StreamHistoryTests
     [MemberData(nameof(Methods))]
     public async Task Events_AreTheOnesOfOtherCalls(string method)
     {
-        var api = new FakeApi(Good(method), Error(612, "at most 92 days"));
+        var api = new FakeApi(Good(method), Error(612, "at most 93 days"));
         await Call(method, api.Streams);
         await Assert.ThrowsAsync<AudDInvalidRequestException>(() => Call(method, api.Streams));
         Assert.Equal(

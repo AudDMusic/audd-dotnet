@@ -19,6 +19,7 @@ public class ModelNullabilityTests
         [typeof(StreamPlay)] = json => StreamHistory.ReadPage(Json("{\"result\":{\"plays\":[" + json + "]}}")).Plays[0],
         [typeof(StreamPlaysPage)] = json => StreamHistory.ReadPage(Json("{\"result\":" + json + "}")),
         [typeof(StreamReportRow)] = json => StreamHistory.ReadRows(Json("{\"result\":{\"rows\":[" + json + "]}}"))[0],
+        [typeof(CatalogSong)] = json => CustomCatalog.ReadSongs(Json("{\"result\":[" + json + "]}"))[0],
         [typeof(CallbackEvent.Match)] = json => AudDHelpers.ParseCallback("{\"result\":" + json + "}"),
         [typeof(CallbackEvent.Notification)] = json => AudDHelpers.ParseCallback("{\"notification\":" + json + "}"),
     };

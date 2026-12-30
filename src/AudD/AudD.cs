@@ -297,7 +297,12 @@ public sealed class AudD : IDisposable, IAsyncDisposable
         var body = await PostRecognitionAsync(_http, $"{ApiBase}/", "recognize", source, fields, timeout, cancellationToken).ConfigureAwait(false);
         // A missing, null, or wrong-typed `result` reads as "no match" — response
         // parsing never throws on missing or wrong-typed fields.
-        if (!body.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.Object)
+        // A list has all the matches in a custom catalog (all=true): the first one counts.
+        if (body.TryGetProperty("result", out var result) && result.ValueKind == JsonValueKind.Array)
+        {
+            result = result.EnumerateArray().FirstOrDefault();
+        }
+        if (result.ValueKind != JsonValueKind.Object)
         {
             return null;
         }

@@ -158,7 +158,7 @@ public class ContractTests
         var body = Load("error_904_enterprise_unauthorized.json");
         var exc = ErrorRaiser.BuildFromErrorBody(body, httpStatus: 200, requestId: null, customCatalogContext: true);
         var cc = Assert.IsType<AudDCustomCatalogAccessException>(exc);
-        Assert.Contains("Adding songs to your custom catalog", cc.Message);
+        Assert.Contains("Using a custom catalog", cc.Message);
     }
 
     [Fact]

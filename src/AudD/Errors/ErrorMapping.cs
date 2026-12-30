@@ -43,6 +43,7 @@ public static class AudDErrorMap
         [610] = (c, m, h, rid, rp, rm, bm, rr) => new AudDStreamLimitException(c, m, h, rid, rp, rm, bm, rr),
         [611] = (c, m, h, rid, rp, rm, bm, rr) => new AudDRateLimitException(c, m, h, rid, rp, rm, bm, rr),
         [613] = (c, m, h, rid, rp, rm, bm, rr) => new AudDRateLimitException(c, m, h, rid, rp, rm, bm, rr),
+        [614] = (c, m, h, rid, rp, rm, bm, rr) => new AudDRateLimitException(c, m, h, rid, rp, rm, bm, rr),
         [907] = (c, m, h, rid, rp, rm, bm, rr) => new AudDNotReleasedException(c, m, h, rid, rp, rm, bm, rr),
         [19] = (c, m, h, rid, rp, rm, bm, rr) => new AudDBlockedException(c, m, h, rid, rp, rm, bm, rr),
         [31337] = (c, m, h, rid, rp, rm, bm, rr) => new AudDBlockedException(c, m, h, rid, rp, rm, bm, rr),

@@ -104,7 +104,7 @@ public class AudDSubscriptionException : AudDApiException
     }
 }
 
-/// <summary>904 raised specifically from <c>custom_catalog.*</c>. Overrides the user-facing message.</summary>
+/// <summary>904 / 905 raised specifically from <c>custom_catalog.*</c>. Overrides the user-facing message.</summary>
 public sealed class AudDCustomCatalogAccessException : AudDSubscriptionException
 {
     /// <summary>The original server-side message, preserved for ticket-grepping.</summary>
@@ -120,7 +120,7 @@ public sealed class AudDCustomCatalogAccessException : AudDSubscriptionException
     }
 
     private static string BuildOverriddenMessage(string original) =>
-        "Adding songs to your custom catalog requires enterprise access that isn't enabled on your account.\n\n" +
+        "Using a custom catalog requires enterprise access that isn't enabled on your account.\n\n" +
         "Note: the custom-catalog endpoint is for adding songs to your private fingerprint database, not for music recognition. " +
         "If you intended to identify music, use RecognizeAsync(...) (or RecognizeEnterpriseAsync(...) to scan beyond the first 12 seconds of a file) instead.\n\n" +
         "To request custom-catalog access, contact api@audd.io.\n\n" +
@@ -151,7 +151,10 @@ public sealed class AudDInvalidAudioException : AudDApiException
     }
 }
 
-/// <summary>611 — per-stream daily rate limit (and HTTP 429). 613 — more than 10 test callbacks in a minute.</summary>
+/// <summary>
+/// 611 — per-stream daily rate limit (and HTTP 429). 613 — more than 10 test callbacks in a minute.
+/// 614 — too many uploads to your custom catalog at the same time.
+/// </summary>
 public sealed class AudDRateLimitException : AudDApiException
 {
     /// <inheritdoc/>

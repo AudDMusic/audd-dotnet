@@ -246,7 +246,7 @@ public sealed class Streams
     /// <param name="fromTime">
     /// Plays that started at this time or later: a <see cref="DateTimeOffset"/>, a <see cref="DateTime"/> that is
     /// UTC or local, or seconds since 1970. 24 hours before <paramref name="toTime"/> by default. The range can
-    /// be up to 92 days long here.
+    /// be up to 93 days long here.
     /// </param>
     /// <param name="toTime">Plays that started before this time. Now by default.</param>
     /// <param name="order"><c>"asc"</c> for the oldest plays first (default), <c>"desc"</c> for the newest.</param>
@@ -297,7 +297,7 @@ public sealed class Streams
     /// Plays that started at this time or later: a <see cref="DateTimeOffset"/>, a <see cref="DateTime"/> that is
     /// UTC or local, or seconds since 1970.
     /// </param>
-    /// <param name="toTime">Plays that started before this time. The range can be up to 92 days long.</param>
+    /// <param name="toTime">Plays that started before this time. The range can be up to 93 days long.</param>
     /// <param name="radioIds">The IDs of the streams. All of your streams by default, also the ones you've deleted.</param>
     /// <param name="groupBy">
     /// <c>"stream,song,day"</c> (default), <c>"stream,song"</c>, <c>"song,day"</c>, or <c>"song"</c>.
@@ -350,7 +350,7 @@ public sealed class Streams
     /// Plays that started at this time or later: a <see cref="DateTimeOffset"/>, a <see cref="DateTime"/> that is
     /// UTC or local, or seconds since 1970.
     /// </param>
-    /// <param name="toTime">Plays that started before this time. The range can be up to 92 days long.</param>
+    /// <param name="toTime">Plays that started before this time. The range can be up to 93 days long.</param>
     /// <param name="format"><c>"csv"</c> or <c>"xlsx"</c>.</param>
     /// <param name="radioIds">The IDs of the streams. All of your streams by default, also the ones you've deleted.</param>
     /// <param name="groupBy">

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using static AudD.Internal.TolerantParser;
 
 namespace AudD.Internal;
 
@@ -9,7 +10,7 @@ internal static class StreamHistory
 {
     private const long Day = 86_400;
 
-    // One request can ask for at most 92 days, so a longer range is split into parts of 90 days. A rest of up
+    // One request can ask for at most 93 days, so a longer range is split into parts of 90 days. A rest of up
     // to a day goes into the last part: a request of its own for "the last 5 seconds" would fail if the clock
     // here is a bit fast, because that range would begin in the server's future.
     private const long Part = 90 * Day;
@@ -96,7 +97,7 @@ internal static class StreamHistory
     public static StreamPlaysPage ReadPage(JsonElement body)
     {
         var page = ResultOf(body);
-        var cursor = TolerantParser.CoerceToString(Take(page, "next_cursor"));
+        var cursor = CoerceToString(Take(page, "next_cursor"));
         return new StreamPlaysPage
         {
             Plays = ObjectsIn(Take(page, "plays")).Select(ReadPlay).ToList(),
@@ -135,8 +136,8 @@ internal static class StreamHistory
         var extras = new Dictionary<string, JsonElement>(match.Extras);
         return new StreamPlay
         {
-            PlayId = TolerantParser.CoerceToString(Take(extras, "play_id")) ?? "",
-            StartTime = TolerantParser.CoerceToInt64(Take(extras, "start_time")),
+            PlayId = CoerceToString(Take(extras, "play_id")) ?? "",
+            StartTime = CoerceToInt64(Take(extras, "start_time")),
             RadioId = match.RadioId,
             Timestamp = match.Timestamp,
             PlayLength = match.PlayLength,
@@ -150,8 +151,8 @@ internal static class StreamHistory
     private static StreamReportRow ReadRow(JsonElement row)
     {
         var fields = FieldsOf(row);
-        string? TakeText(string name) => TolerantParser.CoerceToString(Take(fields, name));
-        long? TakeNumber(string name) => TolerantParser.CoerceToInt64(Take(fields, name));
+        string? TakeText(string name) => CoerceToString(Take(fields, name));
+        long? TakeNumber(string name) => CoerceToInt64(Take(fields, name));
         return new StreamReportRow
         {
             RadioId = TakeNumber("radio_id"),
@@ -192,25 +193,4 @@ internal static class StreamHistory
     private static string? Text(long? number) => number?.ToString(CultureInfo.InvariantCulture);
 
     private static Dictionary<string, JsonElement> ResultOf(JsonElement body) => FieldsOf(Take(FieldsOf(body), "result"));
-
-    /// <summary>The fields of an object by name. None if it isn't an object.</summary>
-    private static Dictionary<string, JsonElement> FieldsOf(JsonElement element)
-    {
-        var fields = new Dictionary<string, JsonElement>();
-        if (element.ValueKind != JsonValueKind.Object) return fields;
-        foreach (var field in element.EnumerateObject()) fields[field.Name] = field.Value;
-        return fields;
-    }
-
-    /// <summary>Takes one field out, so that the unknown fields are left in the end.</summary>
-    private static JsonElement Take(Dictionary<string, JsonElement> fields, string name)
-    {
-        fields.Remove(name, out var value);
-        return value;
-    }
-
-    private static IEnumerable<JsonElement> ObjectsIn(JsonElement list)
-        => list.ValueKind == JsonValueKind.Array
-            ? list.EnumerateArray().Where(entry => entry.ValueKind == JsonValueKind.Object)
-            : Enumerable.Empty<JsonElement>();
 }

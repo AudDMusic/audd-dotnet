@@ -53,7 +53,7 @@ public class ErrorsTests
     {
         var e = new AudDCustomCatalogAccessException(904, "original server text", 200);
         Assert.Equal("original server text", e.OriginalServerMessage);
-        Assert.Contains("Adding songs to your custom catalog", e.Message);
+        Assert.Contains("Using a custom catalog", e.Message);
         Assert.Contains("[Server message: original server text]", e.Message);
     }
 

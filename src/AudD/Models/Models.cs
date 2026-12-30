@@ -612,6 +612,19 @@ public sealed record StreamReportRow
     public IReadOnlyDictionary<string, JsonElement> Extras { get; init; } = new Dictionary<string, JsonElement>();
 }
 
+/// <summary>A song in your custom catalog.</summary>
+public sealed record CatalogSong
+{
+    /// <summary>The ID you passed to <c>CustomCatalog.AddAsync</c>.</summary>
+    public long? AudioId { get; init; }
+
+    /// <summary>How long the song is, in milliseconds.</summary>
+    public long? DurationMs { get; init; }
+
+    /// <summary>Forward-compat: any unknown fields of the song.</summary>
+    public IReadOnlyDictionary<string, JsonElement> Extras { get; init; } = new Dictionary<string, JsonElement>();
+}
+
 /// <summary>An airplay report as a CSV or Excel file.</summary>
 public sealed record StreamReportFile
 {

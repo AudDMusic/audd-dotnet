@@ -10,7 +10,7 @@ namespace AudD.Internal;
 ///
 /// Distinguishes:
 /// <list type="bullet">
-///   <item>non-2xx HTTP with non-JSON body → <see cref="AudDServerException"/> preserving status</item>
+///   <item>non-2xx HTTP with non-JSON body → <see cref="AudDServerException"/> preserving status, or <see cref="AudDInvalidAudioException"/> if an upload to a custom catalog is too large</item>
 ///   <item>2xx with non-JSON body → <see cref="AudDSerializationException"/></item>
 ///   <item>status=error with code-51 + result → log warning, strip error, fall through</item>
 ///   <item>status=error otherwise → typed <see cref="AudDApiException"/> via <see cref="AudDErrorMap"/></item>
@@ -21,6 +21,7 @@ internal static class ResponseDecoder
 {
     private const int DeprecatedParamsCode = 51;
     private const int HttpClientErrorFloor = 400;
+    private const int HttpTooLarge = 413;
 
     public static JsonElement DecodeOrThrow(
         HttpResponseEnvelope resp,
@@ -29,6 +30,14 @@ internal static class ResponseDecoder
     {
         if (!resp.JsonBody.HasValue || resp.JsonBody.Value.ValueKind != JsonValueKind.Object)
         {
+            if (customCatalogContext && resp.HttpStatus == HttpTooLarge)
+            {
+                throw new AudDInvalidAudioException(
+                    errorCode: 0,
+                    serverMessage: "HTTP 413: the file is too large to upload. Pass its URL instead, and our server downloads it",
+                    httpStatus: resp.HttpStatus,
+                    requestId: resp.RequestId);
+            }
             if (resp.HttpStatus >= HttpClientErrorFloor)
             {
                 throw new AudDServerException(

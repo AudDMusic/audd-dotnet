@@ -151,7 +151,7 @@ AudDException
     ├── AudDAuthenticationException     // 900 / 901 / 903
     ├── AudDQuotaException              // 902
     ├── AudDSubscriptionException       // 904 / 905
-    │   └── AudDCustomCatalogAccessException  // 904 from custom_catalog
+    │   └── AudDCustomCatalogAccessException  // 904 / 905 from custom_catalog
     ├── AudDInvalidRequestException     // 50 / 51 / 600 / 601 / 602 / 700–702 / 906
     ├── AudDInvalidAudioException       // 300 / 400 / 500
     ├── AudDStreamLimitException        // 610
@@ -395,8 +395,8 @@ await foreach (var error in poll.Errors)
 ## Custom catalog (advanced)
 
 > **The custom-catalog endpoint is NOT how you submit audio for music recognition.**
-> For recognition, use `RecognizeAsync(...)` (or `RecognizeEnterpriseAsync(...)` for longer audio files). The custom-catalog endpoint adds songs to your *private* fingerprint database so future `RecognizeAsync` calls on your account can identify *your own* tracks.
-> Requires special access — contact [api@audd.io](mailto:api@audd.io).
+> For recognition, use `RecognizeAsync(...)` (or `RecognizeEnterpriseAsync(...)` for longer audio files). The custom-catalog endpoint adds songs to your *private* fingerprint database.
+> Requires special access — contact [api@audd.io](mailto:api@audd.io). With this access, `RecognizeAsync` searches your songs instead of our music database.
 
 ```csharp
 await audd.CustomCatalog.AddAsync(audioId: 42, "https://my.song.mp3");

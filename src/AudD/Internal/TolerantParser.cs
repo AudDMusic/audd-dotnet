@@ -357,4 +357,26 @@ internal static class TolerantParser
     /// <summary>The whole part of <paramref name="d"/>, or null when no <c>long</c> can hold it.</summary>
     private static long? Truncate(double d)
         => d >= -9223372036854775808d && d < 9223372036854775808d ? (long)d : (long?)null;
+
+    /// <summary>The fields of an object by name. None if it isn't an object.</summary>
+    public static Dictionary<string, JsonElement> FieldsOf(JsonElement element)
+    {
+        var fields = new Dictionary<string, JsonElement>();
+        if (element.ValueKind != JsonValueKind.Object) return fields;
+        foreach (var field in element.EnumerateObject()) fields[field.Name] = field.Value;
+        return fields;
+    }
+
+    /// <summary>Takes one field out, so that the unknown fields are left in the end.</summary>
+    public static JsonElement Take(Dictionary<string, JsonElement> fields, string name)
+    {
+        fields.Remove(name, out var value);
+        return value;
+    }
+
+    /// <summary>The objects in a list. None if it isn't a list.</summary>
+    public static IEnumerable<JsonElement> ObjectsIn(JsonElement list)
+        => list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().Where(entry => entry.ValueKind == JsonValueKind.Object)
+            : Enumerable.Empty<JsonElement>();
 }
