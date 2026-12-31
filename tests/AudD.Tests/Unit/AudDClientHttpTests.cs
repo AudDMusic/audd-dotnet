@@ -212,6 +212,25 @@ public class AudDClientHttpTests : IDisposable
     }
 
     [Fact]
+    public async Task RecognizeEnterprise_WithoutAnEndOffset_TheEndIsUnknown()
+    {
+        // A match from a custom catalog can come without one. An end of 0 would be before the start.
+        _server.Given(Request.Create().WithPath("/").UsingPost())
+               .RespondWith(Response.Create().WithStatusCode(200)
+                   .WithHeader("Content-Type", "application/json")
+                   .WithBody("""{"status":"success","result":[{"offset":"00:24","songs":[{"audio_id":7,"start_offset":1},{"audio_id":8,"start_offset":1,"end_offset":0}]}]}"""));
+
+        await using var audd = new global::AudD.AudD("test", httpClient: _client, enterpriseHttpClient: _client);
+        var matches = await audd.RecognizeEnterpriseAsync("https://x.example/y.mp3", limit: 1);
+        Assert.Equal(2, matches.Count);
+        Assert.All(matches, m =>
+        {
+            Assert.Equal(24.001, m.StartSeconds);
+            Assert.Null(m.EndSeconds);
+        });
+    }
+
+    [Fact]
     public async Task RecognizeEnterprise_AnchorsOffsetsToFileSeconds_AndDefaultsAccurateOffsetsOn()
     {
         // Two chunks: the first at file offset 00:01:00 (60s) with a song whose

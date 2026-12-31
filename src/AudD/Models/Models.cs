@@ -366,7 +366,8 @@ public sealed record EnterpriseMatch
     /// Where this song ends in the user's file, in seconds: the enclosing
     /// chunk's <c>offset</c> plus <see cref="EndOffset"/>. Anchors the
     /// fragment-relative <see cref="EndOffset"/> to an absolute position in the
-    /// source. <c>null</c> when the chunk offset was absent or unparseable.
+    /// source. <c>null</c> when the chunk offset was absent or unparseable, or
+    /// when there is no <see cref="EndOffset"/>.
     /// Computed from the response, not a wire field.
     /// </summary>
     [JsonIgnore] public double? EndSeconds { get; init; }

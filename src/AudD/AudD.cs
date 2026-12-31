@@ -461,7 +461,8 @@ public sealed class AudD : IDisposable, IAsyncDisposable
                         match = match with
                         {
                             StartSeconds = (baseMs + (s.StartOffset ?? 0)) / 1000,
-                            EndSeconds = (baseMs + (s.EndOffset ?? 0)) / 1000,
+                            // Without an end offset, the end is unknown.
+                            EndSeconds = s.EndOffset is null or 0 ? null : (baseMs + s.EndOffset) / 1000,
                         };
                     }
                     matches.Add(match);
